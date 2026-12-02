@@ -206,8 +206,13 @@ test('UI feedback and acceptance use the task lifecycle', async (t) => {
   const base = `http://127.0.0.1:${server.address().port}`;
   const html = await (await fetch(base)).text();
   const token = html.match(/name="ag-action-token" content="([a-f0-9]+)"/)[1];
+  f.herdr.socketPath = () => 'socket-test';
+  f.running.push({ pane_id: 'captain-pane', agent_session: { value: 'captain-session' }, agent_status: 'idle' });
+  mkdirSync(join(f.home, '.agent-setup', 'state'), { recursive: true });
+  writeFileSync(join(f.home, '.agent-setup', 'state', 'captain-lease.json'), JSON.stringify({ socket: 'socket-test', pane: 'captain-pane', session: 'captain-session' }));
   const action = (action, text) => fetch(`${base}/api/action`, { method: 'POST', headers: { Origin: base, 'Content-Type': 'application/json', 'X-Ag-Token': token }, body: JSON.stringify({ action, text, project: 'demo', id: 'T-001' }) });
   assert.equal((await action('reject', 'ajustar texto')).status, 200);
+  assert.ok(f.prompts.some((entry) => entry.name === 'captain-pane'));
   assert.equal(f.task().status, 'implementando');
   assert.match(f.task().text, /ajustar texto/);
   await f.pass(['check'], f.worktree);
