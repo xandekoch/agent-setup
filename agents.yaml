@@ -1,0 +1,100 @@
+# Harnesses (how each agent CLI is launched and where it reads instructions/skills) and
+# roles (which harness + model plays each part of the cycle). Switching a model or harness
+# is one line here; nothing else in the setup names a harness.
+#
+# `review` is the read-only headless call `ag review` makes ({prompt}; {out} when the CLI writes
+# its final answer to a file; {root} is this repo). `model_args`/`effort_args` are appended when
+# the role sets a model or effort other than "default".
+
+harnesses:
+  claude:
+    bin: claude
+    review: [claude, -p, '{prompt}', --output-format, text, --allowedTools, 'Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*)']
+    model_args: [--model, '{model}']
+    effort_args: [--effort, '{effort}']
+    # ~/.claude/CLAUDE.md keeps its own imports (RTK); we add one import line.
+    instructions: { mode: import, path: ~/.claude/CLAUDE.md }
+    skills: ~/.claude/skills
+    # Claude doesn't read <repo>/.agents/skills (the others do): setup links each project skill here.
+    project_skills: .claude/skills
+  codex:
+    bin: codex
+    review: [codex, exec, -s, read-only, --ephemeral, -o, '{out}', '{prompt}']
+    model_args: [-m, '{model}']
+    effort_args: [-c, 'model_reasoning_effort="{effort}"']
+    instructions: { mode: link, path: ~/.codex/AGENTS.md }
+    skills: ~/.agents/skills
+    # Older folder Codex still reads: a copy there of any skill in ~/.agents/skills loads twice.
+    legacy_skills: ~/.codex/skills
+  # Pi uses the ChatGPT subscription (openai-codex, gpt-6.1-sol; that plan refuses gpt-5.5).
+  # Claude through Pi is billed per token (extra usage) and Google needs an API key, so Pi plays
+  # no role in the cycle for now.
+  pi:
+    bin: pi
+    review: [pi, -p, --tools, 'read,grep,find,ls', '{prompt}']
+    model_args: [--model, '{model}']
+    effort_args: [--thinking, '{effort}']
+    instructions: { mode: link, path: ~/.pi/agent/AGENTS.md }
+    skills: ~/.agents/skills
+  # Google AI Pro through Antigravity CLI (Gemini CLI no longer signs in personal accounts).
+  # Reads AGENTS.md and .agents/skills in repos natively; ~/.gemini/config/skills is shared with the app.
+  agy:
+    bin: agy
+    # Headless agy denies terminal commands without a rule; the policy allows reads only.
+    review: [agy, -p, '{prompt}', --output-format, text, --settings, '{root}/harness/agy-readonly.json']
+    model_args: [--model, '{model}']
+    effort_args: [--effort, '{effort}']
+    instructions: { mode: link, path: ~/.gemini/GEMINI.md }
+    skills: ~/.gemini/config/skills
+  opencode:
+    bin: opencode
+    instructions: { mode: link, path: ~/.config/opencode/AGENTS.md }
+    skills: ~/.agents/skills
+
+# model/effort "default" means the harness's own default.
+roles:
+  captain: { harness: claude, model: default, effort: high }
+  planner: { harness: claude, model: default, effort: high }
+  researcher: { harness: claude, model: default, effort: high }
+  implementer: { harness: claude, model: default, effort: high }
+  reviewer: { harness: codex, model: default, effort: high }
+  # Third model family (Google AI Pro via Antigravity), in parallel when `review` says so.
+  reviewer_2: { harness: agy, model: default, effort: high }
+  # Optional `focus` per reviewer (appended to its prompt), e.g. focus: "segurança e dados";
+  # useful when both reviewers share a harness (ag doctor warns when the model repeats too).
+
+review:
+  # The first cross-model audit (evals/) showed each reviewer alone missing a third of the real
+  # issues; add M here to get the second opinion on every task.
+  second_opinion: { risco: [alto], tamanho: [G] }
+  max_rounds: 2
+
+# Tasks the human marks `Aceite: automático` (the brief proposes it only inside this policy) skip
+# the human acceptance when the gates are green, two reviewers approve without findings and
+# every criterion has evidence. Never for money, auth, client data or migrations (risco alto, db).
+auto_merge:
+  risco: [baixo]
+  tamanho: [P, M]
+  never_types: [db]
+
+# Skills replaced or dropped (setup moves leftovers to the backup):
+# task-brief → brief, task-review → review, engineering-audit → review --epic + project audit;
+# the generic stack skills restated general best practice already covered by the review
+# checklists and each project's own skills.
+retired_skills:
+  - task-brief
+  - task-review
+  - engineering-audit
+  - backend-nestjs
+  - database-postgres-prisma
+  - frontend-react-next
+  - observability-melt
+  - production-operations
+  - testing-quality
+  - typescript-architecture
+
+tools:
+  no_mistakes:
+    module: github.com/kunchenguid/no-mistakes/cmd/no-mistakes
+    # Audited on 2026-11-30 (no persistence when run on demand; telemetry off via env).
+    commit: 21e899784b6319ed095f184aa8e812c9bb7ee26c

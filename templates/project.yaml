@@ -1,0 +1,44 @@
+# Copy to .ag/project.yaml in the project's home repo and add /.ag/runs/ to .gitignore.
+
+# Tasks live in the personal space by default.
+tasks_store: external
+# For tasks committed in the project instead:
+# tasks: docs/tasks
+# Repos where you cannot commit tasks (work, open source): keep them outside git instead, in
+# ~/.agent-setup/tasks/<project>/ (or tasks_dir). This adapter can then live outside the repo
+# too: point projects.yaml `adapter:` to it.
+# tasks_dir: ~/.agent-setup/tasks/<project>
+base: main
+# local: ag merge fast-forwards the base here. pr: ag merge prepares a pull request (body from
+# the task) and `ag merge --push` pushes the branch and opens it with gh.
+mode: local
+
+# Optional index command and generated path (defaults to <tasks>/INDEX.md).
+# index: npm run docs:tasks
+# index_file: docs/tasks/INDEX.md
+
+# Optional local files to copy and command to prepare each worktree.
+# copy: [.env]
+# prepare: npm ci
+
+# These optional commands receive the task ID as their final argument. ag captures KEY=VALUE
+# lines from env to configure gates. accept starts the app and shows its URL.
+# env: sh scripts/ag-task-env.sh
+# accept: sh scripts/ag-accept.sh
+
+# Classify changes by repository-relative glob.
+change_types:
+  app: [src/**]
+
+# Supply gates from cheapest to most expensive. Omit when to run on every check.
+# Set exclusive: true to serialize a gate across worktrees of this project.
+# ag appends its built-in security gates.
+# Evidence: every gate gets AG_EVIDENCE_DIR, AG_TASK, AG_BASE and AG_CHANGE_TYPES. A gate that
+# proves a change type writes $AG_EVIDENCE_DIR/<type>/summary.md (a few lines for the human)
+# and its artifacts (videos, screenshots, report/index.html, SQL). Types: ui, api, db,
+# integration, job, nfr. ag check matches them to the criteria ("· evidência: browser e HTTP");
+# a criterion whose type has no evidence shows as not verified.
+gates:
+  - name: tests
+    run: npm test
+    when: [app]

@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "read_file(/)",
+      "command(cd)", "command(pwd)", "command(ls)", "command(cat)", "command(head)", "command(tail)",
+      "command(grep)", "command(rg)", "command(find)", "command(wc)", "command(readlink)", "command(stat)",
+      "command(diff)", "command(sort)", "command(uniq)", "command(cut)", "command(tr)", "command(awk)",
+      "command(sed -n)", "command(echo)", "command(test)", "command(file)", "command(realpath)",
+      "command(git status)", "command(git log)", "command(git diff)", "command(git show)",
+      "command(git ls-files)", "command(git grep)", "command(git blame)", "command(git rev-parse)"
+    ],
+    "deny": [
+      "write_file(/)",
+      "command(rm)", "command(mv)", "command(cp)", "command(tee)", "command(sed -i)", "command(ln)",
+      "command(chmod)", "command(git commit)", "command(git push)", "command(git reset)",
+      "command(git checkout)", "command(git stash)", "command(npm install)", "command(pnpm install)"
+    ]
+  }
+}

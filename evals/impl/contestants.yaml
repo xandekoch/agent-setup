@@ -1,0 +1,22 @@
+# Who competes in `ag eval impl`. Each gets the same task file in its own worktree, on the same
+# starting point, with the same harness and model; only the way of working changes.
+# {task} is the task file, {worktree} its folder, {request} the request text.
+# Add a setup here (a skill pack, another harness) and it can run on every eval.
+ag:
+  harness: claude
+  prompt: >-
+    Use your `implement` skill on the task {task}. You are in its worktree {worktree}. Loop:
+    implement and commit in small steps → `ag check` until green → `ag review` until the task is
+    `revisada`. Stop there: no accept, no merge, no push.
+pstack:
+  harness: claude
+  prompt: >-
+    /pstack:poteto-mode Resolva a task descrita em {task}, trabalhando só na pasta {worktree}.
+    Commite o resultado em commits pequenos e pare quando estiver pronto para revisão.
+    Não abra PR, não faça merge nem push.
+ag-pstack:
+  harness: claude
+  prompt: >-
+    /pstack:poteto-mode Use your `implement` skill on the task {task}. You are in its worktree
+    {worktree}. Loop: implement and commit in small steps → `ag check` until green → `ag review`
+    until the task is `revisada`. Stop there: no accept, no merge, no push.

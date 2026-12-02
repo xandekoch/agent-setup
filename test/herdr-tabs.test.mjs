@@ -1,0 +1,57 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createHerdr } from '../lib/herdr.mjs';
+
+test('only a tracked idle planner with a real handoff is closed', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'ag-tabs-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const file = join(home, 'task.md');
+  let status = 'working', name = 'demo-t001-plan';
+  const closed = [];
+  const exec = (args) => JSON.stringify({ result: args[0] === 'agent' ? { agents: [{ name, pane_id: 'w1:p1', tab_id: 'w1:t1', workspace_id: 'w1', agent_status: status }] } : args[0] === 'pane' ? { panes: [{ pane_id: 'w1:p1', tab_id: 'w1:t1' }] } : (closed.push(args[2]), {}) });
+  const herdr = createHerdr({ home, env: { HERDR_ENV: '1', HERDR_TAB_ID: 'w1:t9' }, exec, watch: false });
+  writeFileSync(file, 'Status: pronta\n\n## Retomada\n\n- Última atualização: 2026-12-02\n- Feito: brief\n');
+  herdr.trackAgent('demo-t001-plan', 'w1:p1', file);
+  herdr.closeFinishedAgents();
+  assert.deepEqual(closed, []);
+  status = 'idle';
+  writeFileSync(file, 'Status: pronta\n\n## Retomada\n\n- Última atualização: AAAA-MM-DD\n- Feito:\n');
+  herdr.closeFinishedAgents();
+  assert.deepEqual(closed, []);
+  writeFileSync(file, 'Status: pronta\n\n## Retomada\n\n- Última atualização: 2026-12-02\n- Feito: brief\n');
+  herdr.closeFinishedAgents();
+  assert.deepEqual(closed, ['w1:t1']);
+  herdr.closeFinishedAgents();
+  assert.deepEqual(closed, ['w1:t1']);
+  name = 'demo-t001-impl';
+  herdr.trackAgent(name, 'w1:p1', file);
+  herdr.closeFinishedAgents();
+  assert.deepEqual(closed, ['w1:t1'], 'implementation is not done while the task is ready');
+  writeFileSync(file, 'Status: revisada\n\n## Retomada\n\n- Última atualização: 2026-12-02\n- Feito: revisão\n');
+  herdr.closeFinishedAgents();
+  assert.deepEqual(closed, ['w1:t1', 'w1:t1']);
+});
+
+test('research tab remains open until its output is committed', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'ag-research-tabs-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const space = join(home, '.agent-setup'), dir = join(space, 'research', 'demo', 'T-001');
+  mkdirSync(dir, { recursive: true });
+  const git = (...args) => execFileSync('git', ['-C', space, ...args], { stdio: 'ignore' });
+  git('init', '-q'); git('config', 'user.name', 'test'); git('config', 'user.email', 'test@example.invalid');
+  const task = join(home, 'task.md'), result = join(dir, 'result.md');
+  writeFileSync(task, 'Status: pronta\n'); writeFileSync(result, '# Resultado\n');
+  const closed = [];
+  const exec = (args) => JSON.stringify({ result: args[0] === 'agent' ? { agents: [{ name: 'research-123', pane_id: 'w1:p1', tab_id: 'w1:t1', workspace_id: 'w1', agent_status: 'idle' }] } : args[0] === 'pane' ? { panes: [{ pane_id: 'w1:p1', tab_id: 'w1:t1' }] } : (closed.push(args[2]), {}) });
+  const herdr = createHerdr({ home, env: { HERDR_ENV: '1', HERDR_TAB_ID: 'w1:t9' }, exec, watch: false });
+  herdr.trackAgent('research-123', 'w1:p1', task, { completionFile: result });
+  herdr.closeFinishedAgents();
+  assert.deepEqual(closed, []);
+  git('add', 'research'); git('commit', '-qm', 'resultado');
+  herdr.closeFinishedAgents();
+  assert.deepEqual(closed, ['w1:t1']);
+});

@@ -1,0 +1,18 @@
+base: main
+mode: local
+prepare: npm ci --no-audit --no-fund
+change_types:
+  cli: [ bin/**, lib/**, test/**, ui/**, package.json, package-lock.json ]
+  skills:
+    [
+      skills/**,
+      templates/**,
+      global/**,
+      agents.yaml,
+      projects.yaml,
+      harness/**
+    ]
+  docs: [ docs/**, README.md, TUTORIAL.md ]
+gates:
+  - { name: testes, run: npm test, when: [ cli, skills ] }
+tasks_store: external

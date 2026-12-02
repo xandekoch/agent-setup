@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ponte do Capitão</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Bridge layout: instrument strip on top, work column + logbook rail; a task opens in a side drawer. */
+:root {
+  --bg: #EEF2F1; --surface: #FFFFFF; --surface-2: #F5F8F7; --ink: #13201F; --muted: #5B6C6A;
+  --line: #D6DFDD; --line-2: #C3CFCC; --accent: #0E6B66; --accent-soft: #DDEEEC;
+  --run: #1D5FA6; --run-soft: #E1ECF8; --ok: #1F7A4D; --ok-soft: #DFF0E6; --warn: #9A5B0B; --warn-soft: #F8ECD9;
+  --fail: #B42318; --fail-soft: #FBE4E1; --idle: #687876; --idle-soft: #E7ECEB; --ready: #5B4BA0; --ready-soft: #ECE8F7;
+  --shadow: 0 1px 0 rgba(19, 32, 31, .04), 0 10px 28px -16px rgba(19, 32, 31, .28);
+  --display: "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0C1413; --surface: #121D1C; --surface-2: #172423; --ink: #E4ECEA; --muted: #93A5A2;
+    --line: #22312F; --line-2: #2F413E; --accent: #4FC1B6; --accent-soft: #15302D;
+    --run: #7DB3F0; --run-soft: #162A42; --ok: #6BCB94; --ok-soft: #14301F; --warn: #E5A951; --warn-soft: #352612;
+    --fail: #F2877B; --fail-soft: #3A1916; --idle: #8E9E9B; --idle-soft: #1D2928; --ready: #B3A6EC; --ready-soft: #251F3F;
+    --shadow: 0 1px 0 rgba(0, 0, 0, .3), 0 12px 30px -16px rgba(0, 0, 0, .7);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0C1413; --surface: #121D1C; --surface-2: #172423; --ink: #E4ECEA; --muted: #93A5A2;
+  --line: #22312F; --line-2: #2F413E; --accent: #4FC1B6; --accent-soft: #15302D;
+  --run: #7DB3F0; --run-soft: #162A42; --ok: #6BCB94; --ok-soft: #14301F; --warn: #E5A951; --warn-soft: #352612;
+  --fail: #F2877B; --fail-soft: #3A1916; --idle: #8E9E9B; --idle-soft: #1D2928; --ready: #B3A6EC; --ready-soft: #251F3F;
+  --shadow: 0 1px 0 rgba(0, 0, 0, .3), 0 12px 30px -16px rgba(0, 0, 0, .7);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 400 14px/1.5 var(--body); }
+.wrap { max-width: 1320px; margin: 0 auto; padding-block: 20px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 20px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; letter-spacing: -.01em; }
+h2 { font-size: 18px; font-weight: 700; }
+h3 { font-size: 15px; font-weight: 700; }
+a { color: var(--accent); }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.eyebrow { font: 500 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.muted { color: var(--muted); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* header */
+.bridge { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+.bridge h1 { font-size: clamp(26px, 4vw, 34px); font-weight: 700; line-height: 1.05; }
+.bridge .sub { margin-top: 6px; color: var(--muted); }
+.status { display: inline-flex; align-items: center; gap: 8px; font: 500 12px/1.2 var(--mono); color: var(--muted); padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.status .lamp { width: 8px; height: 8px; border-radius: 50%; background: var(--idle); }
+.status.live .lamp { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.status.warn .lamp { background: var(--warn); }
+.status.fail .lamp { background: var(--fail); }
+
+/* gauges */
+.gauges { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.gauge { background: var(--surface); padding: 14px 16px 12px; display: grid; gap: 6px; min-width: 0; }
+.gauge .v { font: 700 28px/1 var(--display); font-variant-numeric: tabular-nums; }
+.gauge .v small { font-size: 15px; color: var(--muted); font-weight: 500; }
+.gauge.hot .v { color: var(--warn); }
+.gauge.bad .v { color: var(--fail); }
+.ticks { display: flex; gap: 3px; }
+.ticks i { flex: 1; height: 5px; border-radius: 2px; background: var(--idle-soft); }
+.ticks i.on { background: var(--run); }
+@media (max-width: 900px) { .gauges { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 460px) { .gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* layout */
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+@media (max-width: 1100px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+main, aside.rail-col { display: grid; gap: 20px; min-width: 0; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 14px; min-width: 0; }
+.panel-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.empty { color: var(--muted); padding: 6px 0; }
+
+/* tones + pennants */
+.tone-run { --c: var(--run); --cs: var(--run-soft); }
+.tone-ok { --c: var(--ok); --cs: var(--ok-soft); }
+.tone-warn { --c: var(--warn); --cs: var(--warn-soft); }
+.tone-fail { --c: var(--fail); --cs: var(--fail-soft); }
+.tone-idle { --c: var(--idle); --cs: var(--idle-soft); }
+.tone-ready { --c: var(--ready); --cs: var(--ready-soft); }
+.pen { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font: 500 11.5px/1 var(--mono); padding: 5px 15px 5px 8px; background: var(--cs); color: var(--c); clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 50%, 100% 100%, 0 100%); }
+.chip { display: inline-flex; align-items: center; gap: 4px; font: 500 11.5px/1 var(--mono); padding: 4px 7px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.chip.risk-alto { color: var(--fail); border-color: color-mix(in srgb, var(--fail) 35%, var(--line)); }
+.chip.risk-médio { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); }
+.ref { font: 500 12.5px/1.2 var(--mono); color: var(--accent); text-decoration: none; white-space: nowrap; }
+a.ref:hover { text-decoration: underline; }
+
+/* attention */
+.attn { display: grid; gap: 10px; }
+.attn-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; padding: 12px 14px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); }
+.attn-item .kind { grid-row: span 2; align-self: start; }
+.attn-item .what { font-weight: 600; }
+.attn-item .body { grid-column: 2; display: grid; gap: 8px; min-width: 0; }
+.attn-item p { margin: 0; overflow-wrap: anywhere; }
+
+/* flight cards */
+.flight { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 12px; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 14px; display: grid; gap: 10px; background: var(--surface); text-decoration: none; color: inherit; min-width: 0; transition: border-color .15s, box-shadow .15s; }
+.card:hover { border-color: var(--line-2); box-shadow: var(--shadow); }
+.card .t { font-weight: 600; line-height: 1.35; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.agent { display: inline-flex; align-items: center; gap: 6px; font: 500 12px/1 var(--mono); color: var(--muted); }
+.agent i { width: 7px; height: 7px; border-radius: 50%; background: var(--idle); }
+.agent.working i { background: var(--run); animation: pulse 1.6s ease-in-out infinite; }
+.agent.idle i, .agent.done i { background: var(--warn); }
+@keyframes pulse { 50% { box-shadow: 0 0 0 4px var(--run-soft); } }
+@media (prefers-reduced-motion: reduce) { .agent.working i { animation: none; } .card { transition: none; } }
+.meter { display: flex; gap: 2px; align-items: center; }
+.meter i { width: 9px; height: 9px; border-radius: 2px; background: var(--idle-soft); }
+.meter i.ok { background: var(--ok); }
+.meter i.fail { background: var(--fail); }
+
+/* ag cycle rail */
+.rail { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.rail li { position: relative; display: grid; justify-items: center; gap: 4px; min-width: 0; }
+.rail li::before { content: ""; position: absolute; top: 5px; left: -50%; width: 100%; height: 2px; background: var(--line); }
+.rail li:first-child::before { display: none; }
+.rail .dot { position: relative; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 2px solid var(--line-2); }
+.rail .lbl { font: 500 10.5px/1 var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.rail .st-done .dot { background: var(--ok); border-color: var(--ok); }
+.rail .st-done::before, .rail .st-now::before, .rail .st-fail::before { background: var(--ok); }
+.rail .st-now .dot { border-color: var(--run); background: var(--run-soft); box-shadow: 0 0 0 3px var(--run-soft); }
+.rail .st-now .lbl { color: var(--run); }
+.rail .st-fail .dot { border-color: var(--fail); background: var(--fail); }
+.rail .st-fail .lbl { color: var(--fail); }
+.rail .st-off { opacity: .4; }
+
+/* projects */
+.proj-h { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
+.proj-h h2 { font-size: 22px; }
+.pipe { display: flex; height: 12px; border-radius: 3px; overflow: hidden; background: var(--idle-soft); }
+.pipe span { background: var(--c); min-width: 3px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font: 500 12px/1.2 var(--mono); color: var(--muted); }
+.legend b { color: var(--ink); font-weight: 500; }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: var(--c); margin-right: 5px; vertical-align: -1px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.seg button { border: 1px solid var(--line); background: var(--surface); padding: 5px 10px; border-radius: 6px; font: 500 12px/1.2 var(--mono); color: var(--muted); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.search { flex: 1 1 180px; min-width: 0; border: 1px solid var(--line); background: var(--surface-2); border-radius: 6px; padding: 7px 10px; font: inherit; color: inherit; }
+.tasks { display: grid; border-top: 1px solid var(--line); }
+.trow { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 4px; border-bottom: 1px solid var(--line); text-decoration: none; color: inherit; }
+.trow:hover { background: var(--surface-2); }
+.trow .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trow .meta { display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 640px) { .trow { grid-template-columns: 64px minmax(0, 1fr); } .trow .meta { grid-column: 2; justify-content: flex-start; } .trow .t { white-space: normal; } }
+.more { justify-self: start; border: 0; background: none; color: var(--accent); cursor: pointer; padding: 4px 0; font: 500 12.5px/1 var(--mono); }
+.archive { display: grid; gap: 10px; }
+.files { display: grid; gap: 2px; max-height: 340px; overflow: auto; }
+.file { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+.file .n { font: 500 12.5px/1.3 var(--mono); overflow-wrap: anywhere; }
+.file .d { grid-column: 1; color: var(--muted); font-size: 13px; }
+.file .s { grid-row: span 2; align-self: center; font: 400 11.5px/1 var(--mono); color: var(--muted); text-align: right; }
+
+/* rail column */
+.note { border-left: 3px solid var(--accent); }
+.log { list-style: none; margin: 0; padding: 0; display: grid; }
+.log li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 2px 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.log .g { font: 600 13px/1.4 var(--mono); color: var(--c); text-align: center; }
+.log .s { overflow-wrap: anywhere; font-size: 13px; }
+.log .m { grid-column: 2; display: flex; gap: 8px; align-items: baseline; font: 400 11.5px/1.3 var(--mono); color: var(--muted); }
+
+/* copy */
+.copy { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 5px 6px 5px 9px; cursor: pointer; text-align: left; }
+.copy code { overflow-wrap: anywhere; }
+.copy .copy-l { font: 500 10.5px/1 var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 3px 5px; border-radius: 3px; background: var(--surface-2); white-space: nowrap; }
+.copy:hover { border-color: var(--line-2); }
+
+/* drawer: `hidden` must win over the display these give themselves */
+#scrim[hidden], #drawer[hidden] { display: none; }
+#scrim { position: fixed; inset: 0; background: rgba(8, 14, 13, .42); z-index: 20; }
+#drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(820px, 100%); background: var(--bg); z-index: 21; display: grid; grid-template-rows: auto auto minmax(0, 1fr); box-shadow: -18px 0 40px -20px rgba(0, 0, 0, .45); border-left: 1px solid var(--line); }
+.dr-head { padding: calc(16px + env(safe-area-inset-top, 0px)) max(18px, env(safe-area-inset-right, 0px)) 14px 20px; background: var(--surface); border-bottom: 1px solid var(--line); display: grid; gap: 12px; }
+.dr-top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.dr-head h2 { font-size: 21px; line-height: 1.2; }
+.x { border: 1px solid var(--line); background: var(--surface-2); border-radius: 6px; width: 34px; height: 34px; cursor: pointer; flex: none; font-size: 18px; line-height: 1; }
+.tabs { display: flex; gap: 2px; padding: 0 max(18px, env(safe-area-inset-right, 0px)) 0 20px; background: var(--surface); border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tabs button { border: 0; background: none; padding: 10px 12px; cursor: pointer; font: 500 13px/1 var(--body); color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.dr-body { overflow: auto; padding: 18px max(18px, env(safe-area-inset-right, 0px)) calc(32px + env(safe-area-inset-bottom, 0px)) 20px; display: grid; gap: 16px; align-content: start; }
+.kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.kv div { display: grid; gap: 3px; min-width: 0; }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.kv dt { font: 500 10.5px/1 var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+table.gt { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.gt td, table.gt th { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+table.gt th { font: 500 11px/1 var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.scroll-x { overflow-x: auto; }
+
+/* markdown */
+.md { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 4px 22px 18px; min-width: 0; overflow-wrap: anywhere; }
+.md h1, .md h2 { font-size: 17px; margin: 22px 0 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+.md h1:first-child, .md h2:first-child { border-top: 0; }
+.md h3 { font-size: 14.5px; margin: 18px 0 6px; }
+.md p, .md li { max-width: 72ch; }
+.md ul, .md ol { padding-left: 20px; }
+.md li { margin: 3px 0; }
+.md code { background: var(--surface-2); padding: 1px 4px; border-radius: 3px; }
+.md pre { background: var(--surface-2); padding: 10px 12px; border-radius: 6px; overflow-x: auto; }
+.md pre code { background: none; padding: 0; }
+.md table { border-collapse: collapse; display: block; overflow-x: auto; font-size: 13px; }
+.md th, .md td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; }
+.md .xref { color: var(--accent); }
+.md input[type="checkbox"] { accent-color: var(--ok); margin-right: 6px; }
+.note .md { border: 0; padding: 0; background: none; }
+.note .md h1, .note .md h2 { border: 0; padding: 0; margin: 10px 0 4px; font-size: 15px; }
+.media { margin: 0; display: grid; gap: 4px; }
+.media video { width: 100%; max-height: 60vh; border-radius: 6px; background: #000; }
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.shots img { width: 100%; border-radius: 4px; border: 1px solid var(--line); display: block; }
+.skel { height: 14px; border-radius: 4px; background: linear-gradient(90deg, var(--idle-soft), var(--surface-2), var(--idle-soft)); }
+</style>
+
+<div class="wrap">
+  <header class="bridge">
+    <div>
+      <div class="eyebrow">ciclo ag · portfólio</div>
+      <h1>Ponte do Capitão</h1>
+      <div class="sub" id="sub">Decisões, aceites, tasks em voo e o diário de bordo de cada projeto.</div>
+    </div>
+    <div class="status" id="status" role="status"><span class="lamp"></span><span id="status-t">Conectando aos dados…</span></div>
+  </header>
+  <section class="gauges" id="gauges" aria-label="Indicadores do portfólio"></section>
+  <div class="grid">
+    <main>
+      <section class="panel" id="attention" aria-labelledby="attention-h"></section>
+      <section class="panel" id="flight" aria-labelledby="flight-h"></section>
+      <div id="projects" style="display:grid;gap:20px"></div>
+    </main>
+    <aside class="rail-col">
+      <section class="panel note" id="note" aria-labelledby="note-h"></section>
+      <section class="panel" id="log" aria-labelledby="log-h"></section>
+    </aside>
+  </div>
+</div>
+<div id="scrim" hidden></div>
+<section id="drawer" hidden role="dialog" aria-modal="true" aria-labelledby="dr-title"></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/4.3.0/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js"></script>
+<script>
+(() => {
+  'use strict';
+  const PHASE = {
+    'rascunho': { label: 'rascunho', tone: 'idle', step: 0 },
+    'pronta': { label: 'pronta', tone: 'ready', step: 1 },
+    'implementando': { label: 'implementando', tone: 'run', step: 1 },
+    'verificada': { label: 'verificada', tone: 'run', step: 3 },
+    'revisada': { label: 'revisada', tone: 'warn', step: 4 },
+    'aceite': { label: 'aceite', tone: 'ok', step: 5 },
+    'bloqueada': { label: 'bloqueada', tone: 'fail', step: 1 },
+    'concluída': { label: 'concluída', tone: 'ok', step: 6 },
+    'cancelada': { label: 'cancelada', tone: 'idle', step: -1 },
+    'outro': { label: 'outro', tone: 'idle', step: 0 },
+  };
+  const PIPE_ORDER = ['rascunho', 'pronta', 'implementando', 'verificada', 'revisada', 'aceite', 'bloqueada', 'concluída', 'cancelada', 'outro'];
+  const STEPS = ['Pedido', 'Execução', 'Check', 'Revisão', 'Aceite', 'Merge'];
+  const FILTERS = [
+    ['abertas', 'Abertas', (t) => !['concluída', 'cancelada'].includes(t.phase)],
+    ['voo', 'Em voo', (t) => t.inWorktree && !['concluída', 'cancelada'].includes(t.phase)],
+    ['prontas', 'Prontas', (t) => t.phase === 'pronta'],
+    ['rascunhos', 'Rascunhos', (t) => t.phase === 'rascunho'],
+    ['concluidas', 'Concluídas', (t) => t.phase === 'concluída'],
+    ['todas', 'Todas', () => true],
+  ];
+  const KIND = {
+    'check-ok': ['✓', 'ok', 'check verde'], 'check-fail': ['✗', 'fail', 'check vermelho'], 'review': ['◆', 'ready', 'revisão'],
+    'accept': ['★', 'warn', 'aceite'], 'done': ['●', 'ok', 'concluída'], 'start': ['▶', 'run', 'execução'], 'ready': ['○', 'ready', 'pronta'],
+    'code': ['‹›', 'run', 'código'], 'docs': ['·', 'idle', 'registro'],
+  };
+  const RUNNING = /^(implementando|verificada|aceite)/i;
+
+  const state = { summary: null, live: false, stale: false, error: null, filters: {}, shown: {}, archive: {}, open: null, tab: 'task', detail: null, detailRef: null, detailError: null };
+  let lastFocus = null;
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'text') el.textContent = v;
+      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? '' : String(v));
+    }
+    for (const kid of kids.flat(Infinity)) {
+      if (kid === null || kid === undefined || kid === false) continue;
+      el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+    }
+    return el;
+  }
+  const phaseOf = (t) => PHASE[t.phase] || PHASE.outro;
+  const pen = (phase, text) => h('span', { class: `pen tone-${(PHASE[phase] || PHASE.outro).tone}`, text: text || (PHASE[phase] || PHASE.outro).label });
+  const hashFor = (t) => `#t-${t.project}-${t.id}`;
+  const refLink = (t) => h('a', { class: 'ref', href: hashFor(t), text: t.ref });
+  const findTask = (ref) => state.summary?.tasks?.find((t) => t.ref === ref) || null;
+
+  async function viewFile({ project, category, name, id, origin, url }) {
+    const dialog = h('dialog', { 'aria-label': `Arquivo ${name}`, style: 'width:min(90vw,1000px);max-height:90vh;overflow:auto' });
+    const body = h('div', { role: 'status', text: 'Carregando…' });
+    dialog.append(h('div', { class: 'row' }, h('strong', { text: name }), h('button', { type: 'button', text: 'Fechar', onclick: () => dialog.close() })), body);
+    document.body.append(dialog); dialog.addEventListener('close', () => dialog.remove()); dialog.showModal();
+    if (category === 'research' && /\.html?$/i.test(name)) { body.replaceChildren(h('iframe', { src: url, sandbox: '', title: name, style: 'width:100%;height:70vh;border:0' })); return; }
+    if (/\.(png|jpe?g)$/i.test(name)) { body.replaceChildren(h('img', { src: url, alt: name, style: 'max-width:100%' })); return; }
+    if (/\.(webm|mp4)$/i.test(name)) { body.replaceChildren(h('video', { src: url, controls: true, style: 'max-width:100%' })); return; }
+    try {
+      const params = new URLSearchParams({ project, category, name, ...(id ? { id, origin } : {}) });
+      const response = await fetch(`/api/view?${params}`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      body.replaceChildren(/\.md$/i.test(name) ? md(data.content) : h('pre', { text: data.content, style: 'white-space:pre-wrap;overflow-wrap:anywhere' }));
+    } catch (error) { body.textContent = error.message; }
+  }
+
+  function actionDialog(action, project, id) {
+    const labels = { new: 'Novo pedido', audit: 'Pedir auditoria', research: 'Iniciar pesquisa', 'approve-plan': 'Aprovar plano', accept: 'Aceitar task', reject: 'Recusar com feedback' };
+    const dialog = h('dialog', { 'aria-label': labels[action] });
+    const form = h('form', { method: 'dialog', style: 'display:grid;gap:12px;min-width:min(75vw,480px)' });
+    const input = ['accept', 'approve-plan'].includes(action) ? null : h('textarea', { rows: 6, required: true, 'aria-label': action === 'reject' ? 'Motivo' : 'Pedido' });
+    const expectedPlan = action === 'approve-plan' && state.detailRef === `${project}/${id}` ? state.detail?.md.match(/^## Plano[ \t]*\n([\s\S]*?)(?=^## |$(?![\s\S]))/m)?.[1]?.trim() : undefined;
+    const result = h('p', { role: 'status' });
+    const submit = h('button', { type: 'submit', text: action === 'accept' ? 'Confirmar aceite' : 'Enviar' });
+    form.append(h('h2', { text: `${labels[action]} · ${project}${id ? `/${id}` : ''}` }), ...(input ? [input] : action === 'approve-plan' ? [h('p', { text: 'Confira o plano que será aprovado:' }), h('pre', { text: expectedPlan || 'Plano indisponível.', style: 'white-space:pre-wrap' })] : [h('p', { text: 'Confirme após verificar a entrega e as evidências.' })]), result, h('div', { class: 'row' }, submit, h('button', { type: 'button', text: 'Cancelar', onclick: () => dialog.close() })));
+    if (action === 'approve-plan' && !expectedPlan) submit.disabled = true;
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault(); submit.disabled = true; result.textContent = 'Enviando…';
+      try {
+        const response = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ag-Token': document.querySelector('meta[name="ag-action-token"]').content }, body: JSON.stringify({ action, project, id, expectedPlan, text: input?.value }) });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || data.message || `HTTP ${response.status}`);
+        result.textContent = data.message || 'Registrado.'; submit.remove();
+      } catch (error) { result.textContent = error.message; submit.disabled = false; }
+    });
+    dialog.append(form); document.body.append(dialog); dialog.addEventListener('close', () => dialog.remove()); dialog.showModal();
+  }
+
+  function ago(t) {
+    if (!t) return '—';
+    const s = Math.max(0, Date.now() / 1000 - t);
+    if (s < 60) return 'agora';
+    if (s < 3600) return `há ${Math.round(s / 60)} min`;
+    if (s < 86400) { const hh = Math.floor(s / 3600), mm = Math.round((s % 3600) / 60); return `há ${hh}h${String(mm).padStart(2, '0')}`; }
+    const d = Math.floor(s / 86400);
+    return d === 1 ? 'ontem' : `há ${d} dias`;
+  }
+  const clock = (t) => new Date(t * 1000).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const timeEl = (t, prefix = '') => h('time', { 'data-t': t || '', 'data-p': prefix, datetime: t ? new Date(t * 1000).toISOString() : null, title: t ? clock(t) : null, text: prefix + ago(t) });
+  const kb = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+
+  function copyBtn(text, label = 'copiar') {
+    const code = h('code', { text });
+    const tag = h('span', { class: 'copy-l', text: label });
+    const btn = h('button', { class: 'copy', type: 'button', title: 'Copiar', 'aria-label': `Copiar ${text}` }, code, tag);
+    btn.addEventListener('click', async (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      try { await navigator.clipboard.writeText(text); tag.textContent = 'copiado'; }
+      catch { const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r); tag.textContent = 'selecionado'; }
+      setTimeout(() => { tag.textContent = label; }, 1500);
+    });
+    return btn;
+  }
+
+  function md(text, localLink) {
+    const box = h('div', { class: 'md' });
+    if (window.marked && window.DOMPurify) {
+      box.innerHTML = window.DOMPurify.sanitize(window.marked.parse(text, { mangle: false, headerIds: false }));
+      box.querySelectorAll('a').forEach((a) => {
+        const href = a.getAttribute('href') || '';
+        if (/^https:\/\//i.test(href)) { a.target = '_blank'; a.rel = 'noopener noreferrer'; return; }
+        const action = localLink?.(href);
+        if (action) {
+          const button = h('button', { type: 'button', class: 'xref', onclick: action });
+          button.append(...a.childNodes);
+          a.replaceWith(button);
+          return;
+        }
+        const span = h('span', { class: 'xref', title: href });
+        span.append(...a.childNodes);
+        a.replaceWith(span);
+      });
+      box.querySelectorAll('img').forEach((img) => { if (!/^https:\/\//i.test(img.getAttribute('src') || '')) img.remove(); });
+      box.querySelectorAll('input[type="checkbox"]').forEach((i) => { i.disabled = true; });
+    } else {
+      box.append(h('pre', { text }));
+    }
+    return box;
+  }
+
+  function rail(t) {
+    let cur = phaseOf(t).step;
+    if (t.phase === 'implementando' && t.gates) cur = 2;
+    const failedCheck = Boolean(t.gates && t.gates.failed.length && cur <= 2);
+    return h('ol', { class: 'rail', 'aria-label': 'Ciclo ag' }, STEPS.map((name, i) => {
+      let st = 'todo';
+      if (cur < 0) st = 'off';
+      else if (i < cur) st = 'done';
+      else if (i === cur) st = (t.phase === 'bloqueada' || (failedCheck && i === 2)) ? 'fail' : 'now';
+      if (failedCheck && i === 2 && cur === 1) st = 'fail';
+      return h('li', { class: `st-${st}`, title: name }, h('span', { class: 'dot' }), h('span', { class: 'lbl', text: name }));
+    }));
+  }
+
+  function gateMeter(g) {
+    if (!g) return null;
+    const cells = [];
+    for (let i = 0; i < g.total; i++) cells.push(h('i', { class: i < g.ok ? 'ok' : i < g.ok + g.failed.length ? 'fail' : '' }));
+    const label = g.failed.length ? `${g.ok}/${g.total} gates · ${g.failed.join(', ')} ✗` : `${g.ok}/${g.total} gates`;
+    return h('span', { class: 'row', title: `gates em ${g.commit || '?'} (${g.at || ''})` }, h('span', { class: 'meter', 'aria-hidden': 'true' }, cells), h('span', { class: 'mono muted', text: label }));
+  }
+
+  function agentTag(a) {
+    if (!a) return h('span', { class: 'agent', text: 'sem agente' });
+    const label = { working: 'trabalhando', idle: 'ocioso', done: 'parado' }[a.status] || a.status || '';
+    return h('span', { class: `agent ${a.status || ''}`, title: a.harness || '' }, h('i'), `${a.name} · ${label}`);
+  }
+
+  function nextCommands(t) {
+    if (t.phase === 'pronta') return [`ag run ${t.ref}`];
+    if (t.phase === 'revisada') return [`ag accept ${t.ref}`, `ag accept ${t.ref} --ok`];
+    if (t.phase === 'aceite') return [`ag merge ${t.ref}`];
+    if (t.phase === 'implementando') return [`ag check ${t.ref}`];
+    if (t.phase === 'verificada') return [`ag review ${t.ref}`];
+    return [];
+  }
+
+  /* ---------- sections ---------- */
+  function renderStatus() {
+    const el = $('#status'), txt = $('#status-t');
+    el.className = 'status';
+    const s = state.summary;
+    if (state.error) { el.classList.add('fail'); txt.textContent = `Sem conexão com o ag ui (${state.error}); ele ainda está rodando?`; return; }
+    if (!s) { txt.textContent = 'Lendo o quadro…'; return; }
+    el.classList.add(state.live ? 'live' : 'warn');
+    txt.textContent = `${state.live ? 'ao vivo' : 'reconectando'} · lido ${clock(s.generatedAt)} (${ago(s.generatedAt)})`;
+  }
+
+  function renderGauges() {
+    const box = $('#gauges');
+    box.replaceChildren();
+    const s = state.summary;
+    const tasks = s?.tasks || [];
+    const running = tasks.filter((t) => t.inWorktree && RUNNING.test(t.status)).length;
+    const decisions = tasks.reduce((n, t) => n + t.decisions.length, 0);
+    const accept = tasks.filter((t) => t.phase === 'revisada').length;
+    const access = tasks.reduce((n, t) => n + t.accesses.length, 0);
+    const blocked = tasks.filter((t) => t.phase === 'bloqueada').length;
+    const ready = tasks.filter((t) => t.phase === 'pronta').length;
+    const g = (label, value, extra, cls) => h('div', { class: `gauge ${cls || ''}` }, h('div', { class: 'eyebrow', text: label }), h('div', { class: 'v' }, s ? value : '–', extra), );
+    const ticks = h('div', { class: 'ticks', 'aria-hidden': 'true' }, Array.from({ length: s?.global || 5 }, (_, i) => h('i', { class: i < running ? 'on' : '' })));
+    box.append(
+      h('div', { class: 'gauge' }, h('div', { class: 'eyebrow', text: 'Rodando' }), h('div', { class: 'v' }, s ? String(running) : '–', h('small', { text: ` / ${s?.global ?? 5}` })), ticks),
+      g('Decisões suas', String(decisions), null, decisions ? 'hot' : ''),
+      g('Para aceite', String(accept), null, accept ? 'hot' : ''),
+      g('Acessos', String(access), null, access ? 'bad' : ''),
+      g('Bloqueadas', String(blocked), null, blocked ? 'bad' : ''),
+      g('Prontas', String(ready)),
+    );
+  }
+
+  function renderAttention() {
+    const box = $('#attention');
+    const s = state.summary;
+    const tasks = s?.tasks || [];
+    const items = [];
+    for (const t of tasks) {
+      for (const d of t.decisions) items.push(h('div', { class: 'attn-item' }, pen('bloqueada', 'decisão'), h('div', { class: 'body' }, h('div', { class: 'row' }, refLink(t), h('span', { class: 'what', text: t.title })), h('p', { text: d }), h('div', { class: 'row muted', text: 'Responda ao capitão no terminal.' }))));
+      for (const a of t.accesses) items.push(h('div', { class: 'attn-item' }, pen('bloqueada', 'acesso'), h('div', { class: 'body' }, h('div', { class: 'row' }, refLink(t), h('span', { class: 'what', text: t.title })), h('p', { text: a }))));
+    }
+    for (const t of tasks.filter((x) => x.phase === 'revisada')) items.push(h('div', { class: 'attn-item' }, pen('revisada', 'aceite'), h('div', { class: 'body' }, h('div', { class: 'row' }, refLink(t), h('span', { class: 'what', text: t.title }), t.risk === 'alto' ? h('span', { class: 'chip risk-alto', text: 'risco alto' }) : null), h('div', { class: 'row' }, copyBtn(`ag accept ${t.ref}`), copyBtn(`ag accept ${t.ref} --ok`)))));
+    for (const t of tasks.filter((x) => x.phase === 'aceite')) items.push(h('div', { class: 'attn-item' }, pen('aceite', 'merge'), h('div', { class: 'body' }, h('div', { class: 'row' }, refLink(t), h('span', { class: 'what', text: t.title })), h('p', { class: 'muted', text: 'Aceita; falta o merge (ou ele parou num conflito).' }), h('div', { class: 'row' }, copyBtn(`ag merge ${t.ref}`)))));
+    const day = Date.now() - 24 * 3600 * 1000;
+    for (const t of tasks.filter((x) => x.autoMerge && x.autoMerge.at > day)) items.push(h('div', { class: 'attn-item' }, pen('concluída', 'auto-merge'), h('div', { class: 'body' }, h('div', { class: 'row' }, refLink(t), h('span', { class: 'what', text: t.title })), h('p', { class: 'muted', text: `Mergeada sem você (gates, dois revisores e evidência ok): ${t.autoMerge.commits}. Para desfazer, peça ao capitão.` }))));
+    for (const p of s?.projects || []) for (const a of p.anomalies || []) items.push(h('div', { class: 'attn-item' }, pen('bloqueada', 'anomalia'), h('div', { class: 'body' }, h('p', { text: `${p.key}: ${a}` }))));
+    if (s?.leftovers) items.push(h('div', { class: 'attn-item' }, pen('rascunho', 'limpeza'), h('div', { class: 'body' }, h('p', { text: `${s.leftovers} item(ns) da limpeza semanal.` }), h('div', { class: 'row' }, copyBtn('ag clean'), copyBtn('ag clean --apply')))));
+    box.replaceChildren(
+      h('div', { class: 'panel-h' }, h('h2', { id: 'attention-h', text: 'Precisa de você' }), h('span', { class: 'eyebrow', text: s ? `${items.length} ${items.length === 1 ? 'item' : 'itens'}` : '' })),
+      s ? (items.length ? h('div', { class: 'attn' }, items) : h('p', { class: 'empty', text: 'Nada esperando você agora. Decisões, aceites e acessos aparecem aqui assim que surgirem.' })) : h('div', { class: 'skel' }),
+    );
+  }
+
+  function renderFlight() {
+    const box = $('#flight');
+    const s = state.summary;
+    const list = (s?.tasks || []).filter((t) => t.inWorktree && !['concluída', 'cancelada'].includes(t.phase));
+    const cards = list.map((t) => h('a', { class: 'card', href: hashFor(t) },
+      h('div', { class: 'row' }, h('span', { class: 'ref', text: t.ref }), pen(t.phase), t.risk ? h('span', { class: `chip risk-${t.risk}`, text: `risco ${t.risk}` }) : null, t.size ? h('span', { class: 'chip', text: t.size }) : null),
+      h('div', { class: 't', text: t.title }),
+      rail(t),
+      h('div', { class: 'row' }, agentTag(t.agent), t.startedAt ? h('span', { class: 'mono muted' }, '· ', timeEl(t.startedAt)) : null),
+      h('div', { class: 'row' }, gateMeter(t.gates), t.review ? h('span', { class: 'mono muted', text: `revisão ${t.review.round}: ${t.review.verdict}` }) : null),
+    ));
+    box.replaceChildren(
+      h('div', { class: 'panel-h' }, h('h2', { id: 'flight-h', text: 'Em voo' }), h('span', { class: 'eyebrow', text: s ? `${list.length} em worktree · limite ${s.global}` : '' })),
+      s ? (cards.length ? h('div', { class: 'flight' }, cards) : h('p', { class: 'empty', text: 'Nenhuma task em execução. As prontas aparecem no projeto abaixo.' })) : h('div', { class: 'skel' }),
+    );
+  }
+
+  function renderProjects() {
+    const box = $('#projects');
+    const focus = document.activeElement?.id;
+    const caret = focus && document.activeElement.selectionStart;
+    box.replaceChildren();
+    const s = state.summary;
+    if (!s) return;
+    for (const p of s.projects) {
+      const tasks = s.tasks.filter((t) => t.project === p.key);
+      const counts = PIPE_ORDER.map((ph) => [ph, tasks.filter((t) => t.phase === ph).length]).filter(([, n]) => n);
+      const total = tasks.length || 1;
+      const filter = state.filters[p.key] || 'abertas';
+      const q = (state.filters[`${p.key}:q`] || '').trim().toLowerCase();
+      const pred = FILTERS.find(([k]) => k === filter)[2];
+      const shown = tasks.filter(pred).filter((t) => !q || `${t.ref} ${t.title} ${t.epic || ''} ${t.status}`.toLowerCase().includes(q)).sort((a, b) => b.id.localeCompare(a.id));
+      const limit = state.shown[p.key] || 25;
+      const listBox = h('div', { class: 'tasks' }, shown.slice(0, limit).map((t) => h('a', { class: 'trow', href: hashFor(t) },
+        h('span', { class: 'ref', text: t.id }),
+        h('span', { class: 't', text: t.title }),
+        h('span', { class: 'meta' }, t.decisions.length ? h('span', { class: 'chip risk-alto', text: 'decisão' }) : null, t.epic ? h('span', { class: 'chip', text: `épico ${t.epic}` }) : null, t.size ? h('span', { class: 'chip', text: t.size }) : null, t.risk ? h('span', { class: `chip risk-${t.risk}`, text: t.risk }) : null, pen(t.phase)),
+      )));
+      const more = shown.length > limit ? h('button', { class: 'more', type: 'button', text: `Mostrar mais ${Math.min(25, shown.length - limit)} de ${shown.length - limit}`, onclick: () => { state.shown[p.key] = limit + 25; renderProjects(); } }) : null;
+      const archiveTab = state.archive[p.key] || 'decisions';
+      const arch = p.archive || {};
+      const ARCH = [['decisions', 'Decisões', 'docs/decisions'], ['audits', 'Auditorias', 'docs/audits'], ['evidence', 'Evidências', 'docs/evidence']];
+      const repo = Object.values(p.repos || {})[0] || '';
+      const files = (arch[archiveTab] || []).slice().reverse();
+      const dirOf = ARCH.find(([k]) => k === archiveTab)[2];
+      box.append(h('section', { class: 'panel', 'aria-label': `Projeto ${p.name}` },
+        h('div', { class: 'proj-h' },
+          h('div', null, h('div', { class: 'eyebrow', text: `projeto · ${p.key}` }), h('h2', { text: p.name })),
+          h('div', { class: 'row' }, h('span', { class: 'mono muted', text: `${p.base} @ ${p.head || '—'}` }), copyBtn(`cd ${repo}`, 'repo'), h('button', { type: 'button', text: 'Novo pedido', onclick: () => actionDialog('new', p.key) }), h('button', { type: 'button', text: 'Pedir auditoria', onclick: () => actionDialog('audit', p.key) })),
+        ),
+        p.error ? h('p', { class: 'empty', text: p.error }) : null,
+        h('div', { class: 'pipe', role: 'img', 'aria-label': counts.map(([ph, n]) => `${ph} ${n}`).join(', ') }, counts.map(([ph, n]) => h('span', { class: `tone-${PHASE[ph].tone}`, style: `flex:${n / total}`, title: `${ph}: ${n}` }))),
+        h('div', { class: 'legend' }, counts.map(([ph, n]) => h('span', { class: `tone-${PHASE[ph].tone}` }, h('i'), `${ph} `, h('b', { class: 'num', text: String(n) })))),
+        h('div', { class: 'controls' },
+          h('div', { class: 'seg', role: 'group', 'aria-label': 'Filtrar tasks' }, FILTERS.map(([k, label]) => h('button', { type: 'button', 'aria-pressed': String(k === filter), text: label, onclick: () => { state.filters[p.key] = k; state.shown[p.key] = 25; renderProjects(); } }))),
+          h('input', { class: 'search', id: `q-${p.key}`, type: 'search', placeholder: 'Buscar por id, título ou épico', 'aria-label': 'Buscar tasks', value: state.filters[`${p.key}:q`] || '', oninput: (e) => { state.filters[`${p.key}:q`] = e.target.value; state.shown[p.key] = 25; renderProjects(); } }),
+        ),
+        shown.length ? listBox : h('p', { class: 'empty', text: 'Nenhuma task neste filtro.' }),
+        more,
+        h('div', { class: 'archive' },
+          h('div', { class: 'panel-h' }, h('h3', { text: 'Arquivo do projeto' }), h('div', { class: 'seg', role: 'group', 'aria-label': 'Arquivo' }, ARCH.map(([k, label]) => h('button', { type: 'button', 'aria-pressed': String(k === archiveTab), text: `${label} ${(arch[k] || []).length}`, onclick: () => { state.archive[p.key] = k; renderProjects(); } })))),
+          files.length ? h('div', { class: 'files' }, files.map((f) => h('div', { class: 'file' }, h('button', { class: 'n', type: 'button', text: f.file, onclick: () => viewFile({ project: p.key, category: archiveTab, name: f.file, url: `/project-files/${p.fileToken}/${encodeURIComponent(p.key)}/${encodeURIComponent(archiveTab)}/${encodeURIComponent(f.file)}` }) }), h('span', { class: 's' }, kb(f.size), h('br'), timeEl(f.updated)), f.title ? h('span', { class: 'd', text: f.title }) : null, h('span', { class: 'd' }, copyBtn(`${repo}/${dirOf}/${f.file}`, 'caminho'))))) : h('p', { class: 'empty', text: 'Nada aqui ainda.' }),
+          arch.product?.length ? h('div', { class: 'row muted' }, 'Produto: ', arch.product.map((n) => h('span', { class: 'chip', text: n }))) : null,
+        ),
+      ));
+    }
+    if (focus) { const el = document.getElementById(focus); if (el) { el.focus(); if (typeof caret === 'number' && el.setSelectionRange) el.setSelectionRange(caret, caret); } }
+  }
+
+  function renderRailCol() {
+    const s = state.summary;
+    $('#note').replaceChildren(
+      h('div', { class: 'panel-h' }, h('h2', { id: 'note-h', text: 'Leitura do capitão' }), s?.captain ? h('span', { class: 'muted', text: `${s.captain.agent} · ${s.captain.pane}` }) : null, s ? timeEl(s.generatedAt) : null),
+      s ? (s.note ? md(s.note) : h('p', { class: 'empty', text: 'O capitão escreve aqui a leitura da situação a cada evento do fluxo.' })) : h('div', { class: 'skel' }),
+    );
+    const feed = s?.activity || [];
+    $('#log').replaceChildren(
+      h('div', { class: 'panel-h' }, h('h2', { id: 'log-h', text: 'Diário de bordo' }), h('span', { class: 'eyebrow', text: s ? `${feed.length} eventos` : '' })),
+      s ? h('ol', { class: 'log' }, feed.slice(0, 40).map((e) => {
+        const [glyph, tone, label] = KIND[e.kind] || KIND.docs;
+        const t = findTask(e.ref);
+        return h('li', { class: `tone-${tone}` }, h('span', { class: 'g', title: label, text: glyph }), h('span', { class: 's', text: e.subject.replace(/^\w+\(T-\d+\):\s*/, '') }),
+          h('span', { class: 'm' }, t ? refLink(t) : h('span', { text: e.ref }), timeEl(e.t), h('span', { text: e.sha })));
+      })) : h('div', { class: 'skel' }),
+    );
+  }
+
+  /* ---------- drawer ---------- */
+  function openDrawer(ref) {
+    const t = findTask(ref);
+    if (!t) return;
+    if (!state.open) lastFocus = document.activeElement;
+    state.open = ref;
+    loadDetail(ref);
+    $('#scrim').hidden = false;
+    $('#drawer').hidden = false;
+    document.body.style.overflow = 'hidden';
+    renderDrawer(true);
+  }
+  function closeDrawer() {
+    state.open = null;
+    state.drawerKey = null;
+    $('#scrim').hidden = true;
+    $('#drawer').hidden = true;
+    document.body.style.overflow = '';
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+  }
+  async function loadDetail(ref) {
+    if (state.detailRef !== ref) { state.detailRef = ref; state.detail = null; state.detailError = null; }
+    try {
+      const [project, id] = ref.split('/');
+      const response = await fetch(`/api/task/${encodeURIComponent(project)}/${encodeURIComponent(id)}`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const detail = await response.json();
+      if (state.detailRef === ref) { state.detail = detail; state.detailError = null; }
+    } catch (err) { if (state.detailRef === ref) state.detailError = err.message; }
+    if (state.open === ref) renderDrawer();
+  }
+
+  function renderDrawer(focusClose) {
+    const box = $('#drawer');
+    const t = findTask(state.open);
+    if (!t) { closeDrawer(); return; }
+    // Unrelated board events must not recreate a playing video or disrupt selection and focus.
+    const key = JSON.stringify([state.tab === 'pipeline' ? t : { ...t, live: null }, state.tab, state.detailRef === t.ref ? state.detail : null, state.detailError]);
+    if (!focusClose && key === state.drawerKey) return;
+    // Keep the current media node alive while it plays; apply pending detail updates on pause.
+    if (!focusClose && state.tab === 'evidence' && box.querySelector('[role="tab"][aria-selected="true"]')?.textContent.startsWith('Evidência') && [...box.querySelectorAll('video')].some((video) => !video.paused)) return;
+    state.drawerKey = key;
+    const body = $('.dr-body', box);
+    const scroll = body ? body.scrollTop : 0;
+    const detail = state.detailRef === t.ref ? state.detail : null;
+    const close = h('button', { class: 'x', type: 'button', 'aria-label': 'Fechar', text: '×', onclick: closeDrawer });
+    const head = h('div', { class: 'dr-head' },
+      h('div', { class: 'dr-top' }, h('div', { style: 'display:grid;gap:8px;min-width:0' }, h('div', { class: 'row' }, h('span', { class: 'ref', text: t.ref }), pen(t.phase, t.status.length > 40 ? undefined : t.status)), h('h2', { id: 'dr-title', text: t.title })), close),
+      rail(t),
+      h('div', { class: 'row' },
+        nextCommands(t).map((c) => copyBtn(c)),
+        h('button', { type: 'button', text: 'Pesquisar', onclick: () => actionDialog('research', t.project, t.id) }),
+        t.risk === 'alto' ? h('button', { type: 'button', text: 'Aprovar plano', onclick: () => actionDialog('approve-plan', t.project, t.id) }) : null,
+        /^(revisada|aceite)/i.test(t.status) ? [h('button', { type: 'button', text: 'Aceitar', onclick: () => actionDialog('accept', t.project, t.id) }), h('button', { type: 'button', text: 'Recusar', onclick: () => actionDialog('reject', t.project, t.id) })] : null,
+      ),
+    );
+    const TABS = [['task', 'Task'], ['pipeline', 'Pipeline'], ['research', `Pesquisa${detail ? ` · ${(detail.research || []).length}` : ''}`], ['evidence', `Evidência${detail ? ` · ${detail.evidence.length}` : ''}`], ['history', `Histórico${detail?.commits ? ` · ${detail.commits.length}` : ''}`]];
+    const tabs = h('div', { class: 'tabs', role: 'tablist' }, TABS.map(([k, label]) => h('button', { role: 'tab', type: 'button', 'aria-selected': String(state.tab === k), text: label, onclick: () => { state.tab = k; renderDrawer(); } })));
+    const content = h('div', { class: 'dr-body', role: 'tabpanel' });
+    const meta = h('dl', { class: 'kv' },
+      [['Status', t.status], ['Ticket', t.ticket || '—'], ['Tamanho', t.size || '—'], ['Risco', t.risk || '—'], ['Épico', t.epic || '—'], ['Depende de', t.dependsOn.join(', ') || '—'], ['Agente', t.agent ? `${t.agent.name} (${t.agent.status || '?'})` : '—'], ['Escritor', t.writer ? `${t.writer.agent} · ${t.writer.pane}` : '—'], ['Critérios', t.criteria.length ? `${t.criteria.filter((c) => c.done).length}/${t.criteria.length} marcados` : '—'], ['Fonte', detail?.source || (t.inWorktree ? 'worktree' : 'main')]]
+        .map(([k, v]) => h('div', null, h('dt', { text: k }), h('dd', { text: v }))));
+    if (state.detailError) content.append(h('p', { class: 'empty', text: `Não deu para carregar os detalhes (${state.detailError}).` }));
+    else if (!detail) content.append(meta, h('div', { class: 'skel' }), h('div', { class: 'skel', style: 'width:70%' }));
+    else if (state.tab === 'task') content.append(meta, md(detail.md.replace(/^# .*\n/, '')));
+    else if (state.tab === 'pipeline') content.append(pipelineView(t, detail));
+    else if (state.tab === 'research') content.append(researchView(t, detail));
+    else if (state.tab === 'evidence') content.append(...evidenceView(t, detail));
+    else content.append(historyView(detail));
+    box.replaceChildren(head, tabs, content);
+    content.scrollTop = scroll;
+    if (focusClose) close.focus();
+  }
+
+  function researchView(t, detail) {
+    const files = detail.research || [];
+    return h('div', { class: 'panel' }, h('h3', { text: 'Pesquisa' }), t.researcher ? h('p', { text: `Pesquisador: ${t.researcher.harness || 'agente'} · ${t.researcher.status || 'estado desconhecido'}` }) : null, files.length ? h('div', { class: 'files' }, files.map((file) => h('div', { class: 'file' }, h('button', { class: 'n', type: 'button', text: file.path, onclick: () => viewFile({ project: t.project, category: 'research', id: t.id, name: file.path, url: file.url }) }), h('span', { class: 's', text: kb(file.size) })))) : h('p', { class: 'empty', text: 'Peça ao captain para registrar o estudo desta task ou épico. Os arquivos aparecerão aqui.' }));
+  }
+
+  function pipelineView(t, d) {
+    const phase = ['rascunho', 'pronta', 'implementando', 'verificada', 'revisada', 'aceite', 'concluída'].indexOf(t.phase);
+    const rows = [
+      ['Pedido', 0, t.title],
+      ['Planejamento', 1, t.phase === 'rascunho' ? 'Em preparação' : 'Task registrada'],
+      ['Execução', 2, t.agent ? `${t.agent.name} · ${t.agent.harness || ''} · ${t.agent.status || 'estado desconhecido'}` : 'Sem agente ativo informado'],
+      ['Check', 3, t.live?.phase === 'check' ? `Executando: ${t.live.detail}` : d.gates ? `${d.gates.rows.filter((r) => r.result === 'ok').length}/${d.gates.rows.length} gates · ${d.gates.commit || ''}` : 'Sem evidência de check'],
+      ['Revisão', 4, t.live?.phase === 'review' ? `Revisando: ${t.live.detail}` : d.reviews?.length ? d.reviews.map((r) => `${r.reviewer}: ${r.verdict}`).join(' · ') : 'Sem revisão registrada'],
+      ['Aceite', 5, d.closure?.acceptance || 'Aguardando aceite'],
+      ['Entrega', 6, d.closure?.merge || 'Aguardando entrega'],
+    ];
+    return h('div', { class: 'panel', 'aria-label': 'Pipeline da task' }, rows.map(([label, position, detail]) => h('div', { class: 'row', style: 'padding:8px;border-bottom:1px solid var(--line)' }, h('strong', { text: label }), pen(phase < 0 ? 'bloqueada' : phase > position ? 'concluída' : phase === position ? t.phase : 'rascunho', phase < 0 ? t.status : phase > position ? 'concluída' : phase === position ? 'atual' : 'aguardando'), h('span', { class: 'muted', text: detail }))));
+  }
+
+  function evidenceView(t, d) {
+    const out = [];
+    const summary = (d.acceptanceSummary || '').replace(/<!--[\s\S]*?-->/g, '').trim();
+    const evidenceLink = (href) => {
+      const clean = href.replace(/^\.\//, '').replace(/^evidence\//, '');
+      const file = d.evidence.find((item) => item.path === href || item.path === clean || item.path.endsWith(`/${clean}`));
+      return file ? () => viewFile({ project: t.project, category: 'task', id: t.id, origin: file.origin, name: file.path, url: file.url }) : null;
+    };
+    const mentioned = d.evidence.filter((file) => summary.includes(file.path));
+    out.push(h('div', { class: 'panel', 'aria-label': 'Resumo para aceite' }, h('h3', { text: 'Resumo para aceite' }), summary ? md(summary, evidenceLink) : h('p', { class: 'empty', text: 'Resumo ainda não registrado. Confira os critérios e as evidências abaixo antes de decidir.' }), mentioned.length ? h('div', { class: 'row' }, h('strong', { text: 'Evidências citadas:' }), mentioned.map((file) => h('button', { type: 'button', text: file.path, onclick: () => viewFile({ project: t.project, category: 'task', id: t.id, origin: file.origin, name: file.path, url: file.url }) }))) : null));
+    if (d.gates) {
+      const tone = (r) => (r.result === 'ok' ? 'concluída' : r.result === 'falhou' ? 'bloqueada' : 'rascunho');
+      const rows = d.gates.rows.map((r) => h('tr', null, h('td', { text: r.gate }), h('td', null, pen(tone(r), r.result))));
+      const table = h('table', { class: 'gt' }, h('thead', null, h('tr', null, h('th', { text: 'Gate' }), h('th', { text: 'Resultado' }))), h('tbody', null, rows));
+      out.push(h('div', { class: 'panel' },
+        h('div', { class: 'panel-h' }, h('h3', { text: 'Gates' }), h('span', { class: 'mono muted', text: `${d.gates.commit || '?'} · ${d.gates.at || ''}` })),
+        h('div', { class: 'scroll-x' }, table)));
+    }
+    // After the rounds, what closed the cycle (a human decision, the acceptance, the merge) and where the task ended.
+    const c = d.closure || {};
+    const plain = (s) => s.replace(/\*\*/g, '').replace(/`/g, '');
+    const closing = [...(c.decisions || []).map((s) => ['Decisão', s]), ...(c.acceptance ? [['Aceite', c.acceptance]] : []), ...(c.merge ? [['Entrega', c.merge]] : [])];
+    if (d.reviews?.length || closing.length) out.push(h('div', { class: 'panel', 'aria-label': 'Revisões' }, h('h3', { text: 'Revisões' }),
+      (d.reviews || []).map((r) => h('div', { class: 'row' }, h('span', { class: 'mono', text: `Rodada ${r.round}` }), h('span', { class: 'muted', text: r.reviewer }), h('span', { class: 'mono muted', text: r.commit }), pen(/aprovad/i.test(r.verdict) ? 'concluída' : /bloque|reprov/i.test(r.verdict) ? 'bloqueada' : 'revisada', r.verdict))),
+      closing.length ? h('div', { class: 'closure', style: 'display:grid;gap:6px;border-top:1px solid var(--line);padding-top:10px' },
+        closing.map(([label, s]) => h('div', { class: 'row' }, h('span', { class: 'eyebrow', text: label }), h('span', { text: plain(s) }))),
+        h('div', { class: 'row' }, h('span', { class: 'eyebrow', text: 'Status final' }), pen(c.status.toLowerCase().split(/\s/)[0], c.status))) : null));
+    const reports = d.evidence.filter((f) => /(^|\/)report\/index\.html$/.test(f.path));
+    const videos = d.evidence.filter((f) => /\.(webm|mp4)$/i.test(f.path));
+    const shots = d.evidence.filter((f) => /\.(png|jpe?g)$/i.test(f.path));
+    if (reports.length || videos.length || shots.length) out.push(h('div', { class: 'panel' },
+      h('div', { class: 'panel-h' }, h('h3', { text: 'Ver a entrega' }), h('span', { class: 'eyebrow', text: `${videos.length} vídeo(s) · ${shots.length} captura(s)` })),
+      reports.length ? h('div', { class: 'row' }, reports.map((f) => h('a', { class: 'copy', href: f.url, target: '_blank', rel: 'noopener' }, h('span', { text: `Relatório ${f.origin === 'arquivada' ? '(arquivado)' : ''} · ${f.path.split('/').slice(0, -2).join('/') || 'evidência'}` })))) : null,
+      videos.map((f) => h('figure', { class: 'media' }, h('video', { src: f.url, controls: true, preload: 'metadata', onpause: () => renderDrawer() }), h('figcaption', { class: 'mono muted', text: f.path }))),
+      shots.length ? h('div', { class: 'shots' }, shots.map((f) => h('a', { href: f.url, target: '_blank', rel: 'noopener', title: f.path }, h('img', { src: f.url, alt: f.path, loading: 'lazy' })))) : null));
+    const groups = {};
+    for (const f of d.evidence) { const top = `${f.origin} · ${f.path.split('/')[0]}`; (groups[top] ||= []).push(f); }
+    out.push(h('div', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h3', { text: 'Arquivos de evidência' }), h('span', { class: 'eyebrow', text: `${d.evidence.length} arquivos` })),
+      d.evidence.length ? Object.entries(groups).map(([g, files]) => h('div', { style: 'display:grid;gap:4px' }, h('div', { class: 'eyebrow', text: g }), h('div', { class: 'files' }, files.map((f) => h('div', { class: 'file' }, h('button', { class: 'n', type: 'button', text: f.path, onclick: () => viewFile({ project: t.project, category: 'task', id: t.id, origin: f.origin, name: f.path, url: f.url }) }), h('span', { class: 's', text: kb(f.size) })))))) : h('p', { class: 'empty', text: 'Sem arquivos ainda. O ag check grava a evidência aqui, e o merge arquiva em ~/.agent-setup/evidence.' })));
+    return out;
+  }
+
+  function historyView(d) {
+    const list = d.commits || [];
+    if (!list.length) return h('p', { class: 'empty', text: 'Sem commits com o id desta task.' });
+    return h('div', { class: 'panel' }, h('ol', { class: 'log' }, list.map((c) => {
+      const [glyph, tone] = KIND[kindFromSubject(c.subject)] || KIND.docs;
+      return h('li', { class: `tone-${tone}` }, h('span', { class: 'g', text: glyph }), h('span', { class: 's', text: c.subject }), h('span', { class: 'm' }, h('span', { text: c.sha }), timeEl(c.t), h('span', { text: c.where })));
+    })));
+  }
+  function kindFromSubject(s) {
+    s = s.toLowerCase();
+    if (s.includes('check verde')) return 'check-ok';
+    if (s.includes('check vermelho')) return 'check-fail';
+    if (s.includes('revisão rodada')) return 'review';
+    if (s.includes('aceite do usuário')) return 'accept';
+    if (s.includes('concluída')) return 'done';
+    if (s.includes('implementando')) return 'start';
+    if (s.includes('task pronta')) return 'ready';
+    if (/^(feat|fix|test|refactor|perf)/.test(s)) return 'code';
+    return 'docs';
+  }
+
+  /* ---------- routing + boot ---------- */
+  function route() {
+    const m = location.hash.match(/^#t-([a-z][a-z0-9-]*)-(T-\d{3,})$/);
+    if (m) { if (state.summary) openDrawer(`${m[1]}/${m[2]}`); }
+    else if (state.open) closeDrawer();
+  }
+  function renderAll() {
+    renderStatus(); renderGauges(); renderAttention(); renderFlight(); renderProjects(); renderRailCol();
+    if (state.open) renderDrawer();
+    else route();
+  }
+
+  window.addEventListener('hashchange', route);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.open) closeDrawer(); });
+  $('#scrim').addEventListener('click', closeDrawer);
+  setInterval(() => { document.querySelectorAll('time[data-t]').forEach((el) => { const t = Number(el.dataset.t); if (t) el.textContent = (el.dataset.p || '') + ago(t); }); renderStatus(); }, 30000);
+
+  renderAll();
+  // The ag ui server pushes "changed" whenever the board moved; the page then rereads what it shows.
+  async function refresh() {
+    try {
+      const response = await fetch('/api/summary', { cache: 'no-store' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      state.summary = await response.json();
+      state.error = null;
+    } catch (err) { state.error = err.message; }
+    renderAll();
+    if (state.open) loadDetail(state.open);
+  }
+  const events = new EventSource('/events');
+  events.addEventListener('changed', refresh);
+  events.onopen = () => { state.live = true; renderStatus(); };
+  events.onerror = () => { state.live = false; renderStatus(); };
+})();
+</script>
