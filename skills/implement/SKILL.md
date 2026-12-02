@@ -10,6 +10,7 @@ The task file is the contract. Do exactly its scope.
 In Herdr, acquire `ag task-lock <project/T-NNN> claim` before editing the task or code; if it belongs to another writer, stop. Release with `ag task-lock <project/T-NNN> release` after recording the handoff or when blocked.
 
 1. Read the task, the project `AGENTS.md` and the domain skills for the code you touch.
+   When the task names an epic, consult its objective, decisions and relevant research before implementing; use short references rather than copying its whole history. If the harness supports subagents, delegate bounded research or disjoint files in this same task worktree as appropriate. The implementer remains the sole owner of the task lifecycle and integrates their results; do not let subagents commit concurrently or change task status. Use separate tasks and worktrees for independently delivered changes.
 2. If it is a bug, reproduce it as the user would (browser, HTTP or SQL) before changing code.
 3. Test at the seams the behavior lives in: integration/HTTP for flows, unit for pure rules, browser journeys for UI. A test must fail for the right reason before you make it pass. Do not test implementation details.
 4. Follow the project patterns. Reuse before adding. Keep changes small, cohesive and reversible. Commit the implementation, tests and task edits before running `ag check`, which requires a clean worktree. When the task has a `Ticket:`, follow the repo's commit convention for it (usually the key as prefix, `JIRA-123: …`).

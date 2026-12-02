@@ -13,6 +13,7 @@ import { createHerdr } from '../lib/herdr.mjs';
 import { recordEvidence } from './evidence.mjs';
 import { parseReview, reviewersFor } from '../lib/review.mjs';
 import { getSection, readTask, setOwnedBlock, setSection, updateField } from '../lib/task.mjs';
+import { syncPr } from '../lib/commands/sync-pr.mjs';
 
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim();
 const taskPath = 'docs/tasks/T-001.md';
@@ -772,6 +773,10 @@ function externalFixture(t) {
 
 test('external tasks go from new to a prepared PR without a task file or adapter ever reaching git', async (t) => {
   const f = externalFixture(t);
+  const bin = join(f.home, 'bin'); mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nprintf "PR de teste\\n"\n', { mode: 0o755 });
+  const previousPath = process.env.PATH; process.env.PATH = `${bin}:${previousPath}`;
+  t.after(() => { process.env.PATH = previousPath; });
   const pass = async (argv, cwd) => {
     const result = await f.run(argv, cwd);
     assert.equal(result.code, 0, result.output);
@@ -817,16 +822,23 @@ test('external tasks go from new to a prepared PR without a task file or adapter
   const history = git(join(f.home, '.agent-setup'), 'log', '--format=%s', '--', 'tasks/work/T-001.md');
   assert.match(history, /docs\(work\/T-001\): task criada/);
   assert.match(history, /docs\(work\/T-001\): check verde/);
-  assert.match(history, /docs\(work\/T-001\): concluída/);
+  assert.match(history, /docs\(work\/T-001\): aguardando merge do PR/);
   const detail = taskDetail({ projects: loadProjects(f.root, f.home), home: f.home, key: 'work', id: 'T-001' });
   assert.ok(detail.commits.some((commit) => commit.where === 'espaço' && commit.subject.includes('check verde')));
   assert.ok(detail.commits.some((commit) => commit.subject.includes('JIRA-42: boa tarde')));
   assert.match(git(f.repo, 'ls-remote', '--heads', f.origin, 'work/T-001'), /refs\/heads\/work\/T-001/);
-  assert.equal(readTask(f.file).status, 'concluída');
+  assert.equal(readTask(f.file).status, 'aguardando PR');
   assert.match(getSection(readFileSync(f.file, 'utf8'), 'Evidência'), /\*\*PR\*\* enviado em \S+Z/);
   const published = git(f.origin, 'log', '--format=%s', 'work/T-001');
   assert.match(published, /JIRA-42: boa tarde/);
   assert.doesNotMatch(published, /local, nunca publicado/, 'a local base commit never published stays out of the PR');
+  const options = { args: ['work/T-001'], home: f.home, cwd: f.repo, projects: loadProjects(f.root, f.home), log: () => {} };
+  const gh = (state, base = 'main', oid = git(f.worktree, 'rev-parse', 'HEAD')) => () => ({ status: 0, stdout: JSON.stringify({ state, baseRefName: base, headRefOid: oid }) });
+  assert.throws(() => syncPr({ ...options, gh: gh('OPEN') }), /ainda não foi mergeado/);
+  assert.throws(() => syncPr({ ...options, gh: gh('MERGED', 'wrong') }), /esperado main/);
+  assert.throws(() => syncPr({ ...options, gh: gh('MERGED', 'main', 'bad') }), /mudou desde a entrega/);
+  assert.equal(syncPr({ ...options, gh: gh('MERGED') }), 0);
+  assert.equal(readTask(f.file).status, 'concluída');
 });
 
 test('clean drops the heavy evidence of tasks concluded long ago, keeping summaries and SQL', async (t) => {

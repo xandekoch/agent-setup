@@ -59,9 +59,22 @@ test('board flags a running task without its agent and an agent without a worktr
   writeFileSync(join(home, '.agent-setup', 'worktrees', 'demo', 'T-005', 'app', 'docs', 'tasks', 'T-005.md'), task('T-005', { Status: 'implementando' }));
   const text = formatBoard(collectBoard({ projects, home, herdr }));
   assert.match(text, /Portfólio · rodando 1\/5/);
-  assert.match(text, /demo {2}rodando 1\/3 · prontas 2 · bloqueadas 1 · rascunhos 1/);
+  assert.match(text, /demo {2}rodando 1\/3 · prontas 1 · bloqueadas 1 · rascunhos 1/);
   assert.match(text, /demo\/T-005 está implementando sem implementador no Herdr/);
   assert.match(text, /agente demo-t009-impl sem worktree de task/);
+});
+
+test('board resolves dependencies in their own projects and keeps cancelled tasks blocking', (t) => {
+  const { home, projects, herdr } = fixture(t, null);
+  const other = join(home, 'other');
+  mkdirSync(join(other, '.ag'), { recursive: true });
+  mkdirSync(join(other, 'docs', 'tasks'), { recursive: true });
+  writeFileSync(join(other, '.ag', 'project.yaml'), 'tasks: docs/tasks\n');
+  writeFileSync(join(other, 'docs', 'tasks', 'T-001.md'), task('T-001', { Status: 'cancelada' }));
+  projects.projects.other = { home: '~/other', repos: { app: '~/other' } };
+  writeFileSync(join(home, 'repo', 'docs', 'tasks', 'T-003.md'), task('T-003', { Status: 'pronta', 'Depende de': 'other/T-001' }));
+  const output = formatBoard(collectBoard({ projects, home, herdr }), { project: 'demo' });
+  assert.match(output, /demo\/T-003 \(espera other\/T-001\)/);
 });
 
 test('openItems reads decisions and accesses written in bold or with a label, never decided ones', () => {

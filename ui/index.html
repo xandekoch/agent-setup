@@ -149,6 +149,12 @@ a.ref:hover { text-decoration: underline; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .search { flex: 1 1 180px; min-width: 0; border: 1px solid var(--line); background: var(--surface-2); border-radius: 6px; padding: 7px 10px; font: inherit; color: inherit; }
 .tasks { display: grid; border-top: 1px solid var(--line); }
+.task-group { margin: 16px 0 4px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.task-group-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px; background: var(--surface-2); }
+.task-group-title .title { flex: 1; min-width: 160px; color: inherit; font-weight: 650; text-decoration: none; }
+.task-group .trow { padding-left: 16px; padding-right: 12px; }
+.task-group .trow:last-child { border-bottom: 0; }
+.group-label { margin: 20px 0 8px; color: var(--muted); font-size: 12px; font-weight: 650; }
 .trow { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 4px; border-bottom: 1px solid var(--line); text-decoration: none; color: inherit; }
 .trow:hover { background: var(--surface-2); }
 .trow .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -258,17 +264,18 @@ table.gt th { font: 500 11px/1 var(--mono); text-transform: uppercase; letter-sp
     'verificada': { label: 'verificada', tone: 'run', step: 3 },
     'revisada': { label: 'revisada', tone: 'warn', step: 4 },
     'aceite': { label: 'aceite', tone: 'ok', step: 5 },
+    'aguardando pr': { label: 'aguardando PR', tone: 'warn', step: 5 },
     'bloqueada': { label: 'bloqueada', tone: 'fail', step: 1 },
     'concluída': { label: 'concluída', tone: 'ok', step: 6 },
     'cancelada': { label: 'cancelada', tone: 'idle', step: -1 },
     'outro': { label: 'outro', tone: 'idle', step: 0 },
   };
-  const PIPE_ORDER = ['rascunho', 'pronta', 'implementando', 'verificada', 'revisada', 'aceite', 'bloqueada', 'concluída', 'cancelada', 'outro'];
+  const PIPE_ORDER = ['rascunho', 'pronta', 'implementando', 'verificada', 'revisada', 'aceite', 'aguardando pr', 'bloqueada', 'concluída', 'cancelada', 'outro'];
   const STEPS = ['Pedido', 'Execução', 'Check', 'Revisão', 'Aceite', 'Merge'];
   const FILTERS = [
     ['abertas', 'Abertas', (t) => !['concluída', 'cancelada'].includes(t.phase)],
-    ['voo', 'Em voo', (t) => t.inWorktree && !['concluída', 'cancelada'].includes(t.phase)],
-    ['prontas', 'Prontas', (t) => t.phase === 'pronta'],
+    ['voo', 'Em voo', (t) => t.size !== 'G' && t.inWorktree && !['concluída', 'cancelada'].includes(t.phase)],
+    ['prontas', 'Prontas', (t) => t.phase === 'pronta' && t.size !== 'G' && !t.epicError && !t.waitingOn?.length],
     ['rascunhos', 'Rascunhos', (t) => t.phase === 'rascunho'],
     ['concluidas', 'Concluídas', (t) => t.phase === 'concluída'],
     ['todas', 'Todas', () => true],
@@ -323,14 +330,15 @@ table.gt th { font: 500 11px/1 var(--mono); text-transform: uppercase; letter-sp
   }
 
   function actionDialog(action, project, id) {
-    const labels = { new: 'Novo pedido', audit: 'Pedir auditoria', research: 'Iniciar pesquisa', 'approve-plan': 'Aprovar plano', accept: 'Aceitar task', reject: 'Recusar com feedback' };
+    const labels = { new: 'Novo pedido', audit: 'Pedir auditoria', research: 'Iniciar pesquisa', 'approve-plan': 'Aprovar plano', accept: 'Aceitar task', reject: 'Recusar com feedback', 'epic-start': 'Iniciar épico', 'sync-pr': 'Confirmar PRs' };
     const dialog = h('dialog', { 'aria-label': labels[action] });
     const form = h('form', { method: 'dialog', style: 'display:grid;gap:12px;min-width:min(75vw,480px)' });
-    const input = ['accept', 'approve-plan'].includes(action) ? null : h('textarea', { rows: 6, required: true, 'aria-label': action === 'reject' ? 'Motivo' : 'Pedido' });
+    const input = ['accept', 'approve-plan', 'epic-start', 'sync-pr'].includes(action) ? null : h('textarea', { rows: 6, required: true, 'aria-label': action === 'reject' ? 'Motivo' : 'Pedido' });
     const expectedPlan = action === 'approve-plan' && state.detailRef === `${project}/${id}` ? state.detail?.md.match(/^## Plano[ \t]*\n([\s\S]*?)(?=^## |$(?![\s\S]))/m)?.[1]?.trim() : undefined;
     const result = h('p', { role: 'status' });
     const submit = h('button', { type: 'submit', text: action === 'accept' ? 'Confirmar aceite' : 'Enviar' });
-    form.append(h('h2', { text: `${labels[action]} · ${project}${id ? `/${id}` : ''}` }), ...(input ? [input] : action === 'approve-plan' ? [h('p', { text: 'Confira o plano que será aprovado:' }), h('pre', { text: expectedPlan || 'Plano indisponível.', style: 'white-space:pre-wrap' })] : [h('p', { text: 'Confirme após verificar a entrega e as evidências.' })]), result, h('div', { class: 'row' }, submit, h('button', { type: 'button', text: 'Cancelar', onclick: () => dialog.close() })));
+    const explanation = action === 'epic-start' ? 'Criar branches locais de integração nos repositórios declarados no épico.' : action === 'sync-pr' ? 'Consultar o GitHub e concluir somente se todos os PRs foram mergeados nos destinos corretos.' : 'Confirme após verificar a entrega e as evidências.';
+    form.append(h('h2', { text: `${labels[action]} · ${project}${id ? `/${id}` : ''}` }), ...(input ? [input] : action === 'approve-plan' ? [h('p', { text: 'Confira o plano que será aprovado:' }), h('pre', { text: expectedPlan || 'Plano indisponível.', style: 'white-space:pre-wrap' })] : [h('p', { text: explanation })]), result, h('div', { class: 'row' }, submit, h('button', { type: 'button', text: 'Cancelar', onclick: () => dialog.close() })));
     if (action === 'approve-plan' && !expectedPlan) submit.disabled = true;
     form.addEventListener('submit', async (event) => {
       event.preventDefault(); submit.disabled = true; result.textContent = 'Enviando…';
@@ -425,6 +433,9 @@ table.gt th { font: 500 11px/1 var(--mono); text-transform: uppercase; letter-sp
   }
 
   function nextCommands(t) {
+    if (t.phase === 'aguardando pr') return [`ag sync-pr ${t.ref}`];
+    if (t.size === 'G' && t.phase === 'pronta') return [`ag epic start ${t.ref}`];
+    if (t.epicError || (t.phase === 'pronta' && t.waitingOn?.length)) return [];
     if (t.phase === 'pronta') return [`ag run ${t.ref}`];
     if (t.phase === 'revisada') return [`ag accept ${t.ref}`, `ag accept ${t.ref} --ok`];
     if (t.phase === 'aceite') return [`ag merge ${t.ref}`];
@@ -449,12 +460,12 @@ table.gt th { font: 500 11px/1 var(--mono); text-transform: uppercase; letter-sp
     box.replaceChildren();
     const s = state.summary;
     const tasks = s?.tasks || [];
-    const running = tasks.filter((t) => t.inWorktree && RUNNING.test(t.status)).length;
+    const running = tasks.filter((t) => t.size !== 'G' && t.inWorktree && RUNNING.test(t.status)).length;
     const decisions = tasks.reduce((n, t) => n + t.decisions.length, 0);
     const accept = tasks.filter((t) => t.phase === 'revisada').length;
     const access = tasks.reduce((n, t) => n + t.accesses.length, 0);
     const blocked = tasks.filter((t) => t.phase === 'bloqueada').length;
-    const ready = tasks.filter((t) => t.phase === 'pronta').length;
+    const ready = tasks.filter((t) => t.phase === 'pronta' && t.size !== 'G' && !t.epicError && !t.waitingOn?.length).length;
     const g = (label, value, extra, cls) => h('div', { class: `gauge ${cls || ''}` }, h('div', { class: 'eyebrow', text: label }), h('div', { class: 'v' }, s ? value : '–', extra), );
     const ticks = h('div', { class: 'ticks', 'aria-hidden': 'true' }, Array.from({ length: s?.global || 5 }, (_, i) => h('i', { class: i < running ? 'on' : '' })));
     box.append(
@@ -491,7 +502,7 @@ table.gt th { font: 500 11px/1 var(--mono); text-transform: uppercase; letter-sp
   function renderFlight() {
     const box = $('#flight');
     const s = state.summary;
-    const list = (s?.tasks || []).filter((t) => t.inWorktree && !['concluída', 'cancelada'].includes(t.phase));
+    const list = (s?.tasks || []).filter((t) => t.size !== 'G' && t.inWorktree && !['concluída', 'cancelada'].includes(t.phase));
     const cards = list.map((t) => h('a', { class: 'card', href: hashFor(t) },
       h('div', { class: 'row' }, h('span', { class: 'ref', text: t.ref }), pen(t.phase), t.risk ? h('span', { class: `chip risk-${t.risk}`, text: `risco ${t.risk}` }) : null, t.size ? h('span', { class: 'chip', text: t.size }) : null),
       h('div', { class: 't', text: t.title }),
@@ -519,13 +530,29 @@ table.gt th { font: 500 11px/1 var(--mono); text-transform: uppercase; letter-sp
       const filter = state.filters[p.key] || 'abertas';
       const q = (state.filters[`${p.key}:q`] || '').trim().toLowerCase();
       const pred = FILTERS.find(([k]) => k === filter)[2];
-      const shown = tasks.filter(pred).filter((t) => !q || `${t.ref} ${t.title} ${t.epic || ''} ${t.status}`.toLowerCase().includes(q)).sort((a, b) => b.id.localeCompare(a.id));
+      const shown = tasks.filter(pred).filter((t) => {
+        const parent = t.epic && s.tasks.find((item) => item.ref === t.epic);
+        return !q || `${t.ref} ${t.title} ${t.epic || ''} ${parent?.title || ''} ${t.status}`.toLowerCase().includes(q);
+      }).sort((a, b) => b.id.localeCompare(a.id));
       const limit = state.shown[p.key] || 25;
-      const listBox = h('div', { class: 'tasks' }, shown.slice(0, limit).map((t) => h('a', { class: 'trow', href: hashFor(t) },
+      const row = (t) => h('a', { class: 'trow', href: hashFor(t) },
         h('span', { class: 'ref', text: t.id }),
         h('span', { class: 't', text: t.title }),
-        h('span', { class: 'meta' }, t.decisions.length ? h('span', { class: 'chip risk-alto', text: 'decisão' }) : null, t.epic ? h('span', { class: 'chip', text: `épico ${t.epic}` }) : null, t.size ? h('span', { class: 'chip', text: t.size }) : null, t.risk ? h('span', { class: `chip risk-${t.risk}`, text: t.risk }) : null, pen(t.phase)),
-      )));
+        h('span', { class: 'meta' }, t.decisions.length ? h('span', { class: 'chip risk-alto', text: 'decisão' }) : null, t.epicError ? h('span', { class: 'chip risk-médio', text: 'épico indisponível', title: t.epicError }) : null, t.waitingOn?.length ? h('span', { class: 'chip risk-médio', text: `espera ${t.waitingOn.join(', ')}` }) : null, t.size ? h('span', { class: 'chip', text: t.size }) : null, t.risk ? h('span', { class: `chip risk-${t.risk}`, text: t.risk }) : null, pen(t.phase)),
+      );
+      const visible = shown.slice(0, limit);
+      const epicRefs = new Set(visible.flatMap((t) => t.size === 'G' ? [t.ref] : t.epic ? [t.epic] : []));
+      const groups = [...epicRefs].map((ref) => {
+        const epic = s.tasks.find((t) => t.ref === ref && t.size === 'G');
+        const children = s.tasks.filter((t) => t.epic === ref && t.size !== 'G');
+        const selected = visible.filter((t) => t.epic === ref && t.size !== 'G');
+        const done = children.filter((t) => t.phase === 'concluída').length;
+        return h('section', { class: 'task-group', 'aria-label': `Épico ${ref}` },
+          h('div', { class: 'task-group-title' }, h('span', { class: 'chip', text: 'ÉPICO' }), epic ? h('a', { class: 'title', href: hashFor(epic), text: `${epic.id} · ${epic.title}` }) : h('span', { class: 'title', text: `${ref} · épico não encontrado` }), h('span', { class: 'muted', text: `${done}/${children.length} concluídas` }), epic ? pen(epic.phase) : null),
+          selected.map(row), !selected.length ? h('p', { class: 'empty', text: children.length ? 'Nenhuma task deste épico no filtro.' : 'Este épico ainda não tem tasks.' }) : null);
+      });
+      const standalone = visible.filter((t) => t.size !== 'G' && !t.epic);
+      const listBox = h('div', null, groups, standalone.length ? h('div', null, h('div', { class: 'group-label', text: 'TASKS INDEPENDENTES' }), h('div', { class: 'tasks' }, standalone.map(row))) : null);
       const more = shown.length > limit ? h('button', { class: 'more', type: 'button', text: `Mostrar mais ${Math.min(25, shown.length - limit)} de ${shown.length - limit}`, onclick: () => { state.shown[p.key] = limit + 25; renderProjects(); } }) : null;
       const archiveTab = state.archive[p.key] || 'decisions';
       const arch = p.archive || {};
@@ -613,7 +640,8 @@ table.gt th { font: 500 11px/1 var(--mono); text-transform: uppercase; letter-sp
     const t = findTask(state.open);
     if (!t) { closeDrawer(); return; }
     // Unrelated board events must not recreate a playing video or disrupt selection and focus.
-    const key = JSON.stringify([state.tab === 'pipeline' ? t : { ...t, live: null }, state.tab, state.detailRef === t.ref ? state.detail : null, state.detailError]);
+    const children = t.size === 'G' ? state.summary.tasks.filter((child) => child.epic === t.ref).map(({ ref, title, phase }) => ({ ref, title, phase })) : null;
+    const key = JSON.stringify([state.tab === 'pipeline' ? t : { ...t, live: null }, children, state.tab, state.detailRef === t.ref ? state.detail : null, state.detailError]);
     if (!focusClose && key === state.drawerKey) return;
     // Keep the current media node alive while it plays; apply pending detail updates on pause.
     if (!focusClose && state.tab === 'evidence' && box.querySelector('[role="tab"][aria-selected="true"]')?.textContent.startsWith('Evidência') && [...box.querySelectorAll('video')].some((video) => !video.paused)) return;
@@ -624,9 +652,11 @@ table.gt th { font: 500 11px/1 var(--mono); text-transform: uppercase; letter-sp
     const close = h('button', { class: 'x', type: 'button', 'aria-label': 'Fechar', text: '×', onclick: closeDrawer });
     const head = h('div', { class: 'dr-head' },
       h('div', { class: 'dr-top' }, h('div', { style: 'display:grid;gap:8px;min-width:0' }, h('div', { class: 'row' }, h('span', { class: 'ref', text: t.ref }), pen(t.phase, t.status.length > 40 ? undefined : t.status)), h('h2', { id: 'dr-title', text: t.title })), close),
-      rail(t),
+      t.size === 'G' ? h('p', { class: 'muted', text: 'Épico · contexto compartilhado e acompanhamento das tasks' }) : rail(t),
       h('div', { class: 'row' },
         nextCommands(t).map((c) => copyBtn(c)),
+        t.size === 'G' && t.phase === 'pronta' ? h('button', { type: 'button', text: 'Iniciar épico', onclick: () => actionDialog('epic-start', t.project, t.id) }) : null,
+        t.phase === 'aguardando pr' ? h('button', { type: 'button', text: 'Confirmar PRs', onclick: () => actionDialog('sync-pr', t.project, t.id) }) : null,
         h('button', { type: 'button', text: 'Pesquisar', onclick: () => actionDialog('research', t.project, t.id) }),
         t.risk === 'alto' ? h('button', { type: 'button', text: 'Aprovar plano', onclick: () => actionDialog('approve-plan', t.project, t.id) }) : null,
         /^(revisada|aceite)/i.test(t.status) ? [h('button', { type: 'button', text: 'Aceitar', onclick: () => actionDialog('accept', t.project, t.id) }), h('button', { type: 'button', text: 'Recusar', onclick: () => actionDialog('reject', t.project, t.id) })] : null,
@@ -640,7 +670,21 @@ table.gt th { font: 500 11px/1 var(--mono); text-transform: uppercase; letter-sp
         .map(([k, v]) => h('div', null, h('dt', { text: k }), h('dd', { text: v }))));
     if (state.detailError) content.append(h('p', { class: 'empty', text: `Não deu para carregar os detalhes (${state.detailError}).` }));
     else if (!detail) content.append(meta, h('div', { class: 'skel' }), h('div', { class: 'skel', style: 'width:70%' }));
-    else if (state.tab === 'task') content.append(meta, md(detail.md.replace(/^# .*\n/, '')));
+    else if (state.tab === 'task') {
+      if (t.size === 'G') {
+        const children = state.summary.tasks.filter((child) => child.epic === t.ref && child.size !== 'G');
+        content.append(h('p', { class: 'muted', text: `Bases de entrega: ${(t.destinations || []).map((item) => `${item.repo} → ${item.base || 'não configurado'}`).join(' · ')}` }));
+        content.append(h('div', { class: 'task-group' }, h('div', { class: 'task-group-title' }, h('strong', { text: 'Tasks do épico' }), h('span', { class: 'muted', text: `${children.filter((child) => child.phase === 'concluída').length}/${children.length} concluídas` })), children.length ? children.map((child) => h('a', { class: 'trow', href: hashFor(child) }, h('span', { class: 'ref', text: child.ref }), h('span', { class: 't', text: child.title }), pen(child.phase))) : h('p', { class: 'empty', text: 'Nenhuma task vinculada ainda.' })));
+      } else if (t.epic) {
+        const parent = findTask(t.epic);
+        content.append(h('p', { class: 'muted' }, 'Parte do épico ', parent ? refLink(parent) : t.epic));
+      }
+      if (t.waitingOn?.length) content.append(h('p', { class: 'chip risk-médio', text: `Aguardando: ${t.waitingOn.join(', ')}` }));
+      if (t.epicError) content.append(h('p', { class: 'empty', text: t.epicError }));
+      else if (t.epic) content.append(h('p', { class: 'muted', text: `Destino de integração: branch ${t.epic} em cada repositório.` }));
+      else if (t.size !== 'G') content.append(h('p', { class: 'muted', text: `Destino configurado: ${(t.destinations || []).map((item) => `${item.repo} → ${item.base || 'não configurado'}`).join(' · ')}` }));
+      content.append(meta, md(detail.md.replace(/^# .*\n/, '')));
+    }
     else if (state.tab === 'pipeline') content.append(pipelineView(t, detail));
     else if (state.tab === 'research') content.append(researchView(t, detail));
     else if (state.tab === 'evidence') content.append(...evidenceView(t, detail));

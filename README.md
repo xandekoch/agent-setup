@@ -5,11 +5,11 @@ Workflow agêntico pessoal: um ciclo só por task (`new → run → check → re
 ## Instalar
 
 ```sh
-git clone <url-do-repositorio> agent-setup
+git clone https://github.com/xandekoch/agent-setup.git
 cd agent-setup
 ./install.sh
 ag init
-# Edite ~/.agent-setup/projects.yaml e configure um adaptador por projeto.
+ag onboard
 ag doctor
 ```
 
@@ -35,3 +35,5 @@ ag doctor
 - **Fora de propósito:** recursos exclusivos de um harness como núcleo, revisões pagas, personas separadas, perfis de workflow, RAG.
 
 O clone é a ferramenta compartilhável; `~/.agent-setup` é um repositório Git local separado, por máquina. Tasks e configurações pessoais ficam ali. Um remote privado é opcional e deve respeitar as regras da empresa; nenhum push é automático. `ag init` preserva arquivos existentes; `ag doctor` verifica a versão do formato. Para migrar tasks de um projeto, feche suas worktrees e rode `ag migrate-tasks <projeto>`.
+
+`ag onboard` apresenta uma configuração para um projeto Git e pede confirmação antes de gravar. Ele pode cadastrar um harness instalado e um comando de testes; se o repositório já tiver `.ag/project.yaml`, usa esse adaptador sem modificá-lo. Confira o adaptador e versione suas alterações no espaço pessoal. A instalação inicial usa Homebrew; autenticação dos harnesses e configuração específica de cada projeto continuam sendo necessárias.

@@ -1,4 +1,6 @@
-# Tools the cycle calls (all from homebrew/core). git and go only need to exist (ag doctor checks).
+# Tools needed for installation and the cycle (all from homebrew/core).
+brew "node"
+brew "go"
 brew "gh"           # PRs and GitHub access
 brew "herdr"        # agent panes, worktrees and live state for the board
 brew "gitleaks"     # secrets gate

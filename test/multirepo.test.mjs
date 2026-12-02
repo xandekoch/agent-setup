@@ -37,7 +37,10 @@ test('a task across two repos gets one worktree per repo, each repo gates, and m
   mkdirSync(join(home, 'app', 'docs', 'tasks'), { recursive: true });
   const app = repo(home, 'app', { tasks: 'docs/tasks', change_types: { web: ['web.txt'] }, gates: [{ name: 'web', run: 'test -s web.txt', when: ['web'] }] }, { path: 'web.txt', text: 'v1\n' });
   // The api repo's contract gate: the version it serves must be the one the web client expects.
-  const api = repo(home, 'api', { tasks: 'docs/tasks', change_types: { api: ['version.txt'] }, gates: [{ name: 'contrato', run: 'grep -qx v2 version.txt', when: ['api'] }] }, { path: 'version.txt', text: 'v1\n' });
+  const api = repo(home, 'api', { base: 'develop', tasks: 'docs/tasks', change_types: { api: ['version.txt'] }, gates: [{ name: 'contrato', run: 'grep -qx v2 version.txt', when: ['api'] }] }, { path: 'version.txt', text: 'v1\n' });
+  git(api, 'checkout', '-qb', 'develop');
+  writeFileSync(join(api, 'version.txt'), 'v1-develop\n');
+  git(api, 'commit', '-qam', 'develop: baseline');
   writeFileSync(join(root, 'projects.yaml'), stringify({ limits: { global: 5 }, projects: { duo: { home: '~/app', repos: { app: '~/app', api: '~/api' } } } }));
   const approve = "console.log('```json\\n' + JSON.stringify({ verdict: 'aprovada', findings: [], summary: 'ok' }) + '\\n```')";
   writeFileSync(join(root, 'agents.yaml'), stringify({
@@ -65,8 +68,24 @@ test('a task across two repos gets one worktree per repo, each repo gates, and m
   const taskFile = join(app, 'docs', 'tasks', 'T-001.md');
   updateField(taskFile, 'Repos', 'app, api');
   updateField(taskFile, 'Status', 'pronta');
+  updateField(taskFile, 'Épico', 'T-003');
+  const epic = join(app, 'docs', 'tasks', 'T-003.md');
+  writeFileSync(epic, '# T-003 — Épico\n\nStatus: pronta\nTamanho: G\n');
+  const unsafeEpic = await run(['run', 'T-001']);
+  assert.match(unsafeEpic.output, /tasks no espaço pessoal/);
+  assert.equal(existsSync(taskRoot), false);
+  updateField(taskFile, 'Épico', '—');
+  updateField(taskFile, 'Depende de', 'T-002');
+  const dependency = join(app, 'docs', 'tasks', 'T-002.md');
+  writeFileSync(dependency, '# T-002 — Dependência\n\nStatus: cancelada\n');
+  const blocked = await run(['run', 'T-001', '--force']);
+  assert.equal(blocked.code, 1);
+  assert.match(blocked.output, /espera dependências concluídas: duo\/T-002/);
+  assert.equal(existsSync(taskRoot), false);
+  writeFileSync(dependency, '# T-002 — Dependência\n\nStatus: concluída\n');
   await pass(['run', 'T-001']);
   assert.ok(existsSync(join(taskRoot, 'app', 'web.txt')) && existsSync(join(taskRoot, 'api', 'version.txt')));
+  assert.equal(readFileSync(join(taskRoot, 'api', 'version.txt'), 'utf8'), 'v1-develop\n');
   assert.equal(git(join(taskRoot, 'api'), 'branch', '--show-current'), 'duo/T-001');
 
   const commit = (name, file, text) => {
@@ -98,6 +117,29 @@ test('a task across two repos gets one worktree per repo, each repo gates, and m
   assert.equal(dirtyAcceptance.code, 1);
   assert.match(dirtyAcceptance.output, /mudou desde o check ou revisão/);
   writeFileSync(join(taskRoot, 'api', 'version.txt'), 'v2\n');
+  await pass(['accept', 'duo/T-001', '--ok']);
+  const appHead = git(app, 'rev-parse', 'HEAD');
+  const apiHead = git(api, 'rev-parse', 'HEAD');
+  const dirtyBase = await run(['merge', 'duo/T-001']);
+  assert.match(dirtyBase.output, /checkout antes do merge/);
+  assert.equal(git(app, 'rev-parse', 'HEAD'), appHead);
+  assert.equal(git(api, 'rev-parse', 'HEAD'), apiHead);
+  git(app, 'add', 'docs/tasks/T-002.md', 'docs/tasks/T-003.md');
+  git(app, 'commit', '-qm', 'docs: registrar dependência');
+  // Simulate a concurrent edit after the first repository advanced: recovery must retain both
+  // worktrees and the accepted task, so the operator can fix the checkout and retry.
+  const hook = join(app, '.git', 'hooks', 'post-merge');
+  const quoted = join(api, 'version.txt').replaceAll("'", "'\\''");
+  writeFileSync(hook, `#!/bin/sh\nprintf 'concurrent edit\\n' > '${quoted}'\n`, { mode: 0o755 });
+  const partial = await run(['merge', 'duo/T-001']);
+  assert.match(partial.output, /merge incompleto/);
+  assert.equal(readTask(join(taskRoot, 'app', 'docs', 'tasks', 'T-001.md')).status, 'aceite');
+  assert.ok(existsSync(join(taskRoot, 'app')) && existsSync(join(taskRoot, 'api')));
+  assert.equal(git(api, 'rev-parse', 'HEAD'), apiHead);
+  rmSync(hook);
+  git(api, 'restore', 'version.txt');
+  await pass(['check', 'duo/T-001']);
+  await pass(['review', 'duo/T-001']);
   await pass(['accept', 'duo/T-001', '--ok']);
   await pass(['merge', 'duo/T-001']);
   assert.equal(readFileSync(join(api, 'version.txt'), 'utf8'), 'v2\n');

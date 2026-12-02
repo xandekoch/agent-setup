@@ -241,6 +241,49 @@ async function launchBrowser() {
   return null;
 }
 
+test('board groups epic children, preserves standalone tasks and navigates between them', async (t) => {
+  const browser = await launchBrowser();
+  if (!browser) return t.skip('sem Chromium');
+  t.after(() => browser.close());
+  let home;
+  const base = await fixture(t, { capture: (path) => { home = path; } });
+  const dir = join(home, 'repo', 'docs', 'tasks');
+  writeFileSync(join(dir, 'T-003.md'), '# T-003 — Migração\n\nStatus: pronta\nTamanho: G\n');
+  writeFileSync(join(dir, 'T-004.md'), '# T-004 — Primeiro serviço\n\nStatus: pronta\nTamanho: M\nÉpico: T-003\nDepende de: T-001\n');
+  const page = await browser.newPage();
+  await page.route(/cdnjs\.cloudflare\.com/, (route) => route.abort());
+  await page.goto(base);
+  const group = page.getByRole('region', { name: 'Épico demo/T-003' });
+  await group.getByText('Primeiro serviço').waitFor();
+  assert.match(await group.innerText(), /espera demo\/T-001/);
+  assert.equal(await page.getByText('TASKS INDEPENDENTES').count(), 1);
+  await group.getByRole('link', { name: /Migração/ }).click();
+  await page.getByText('Tasks do épico').waitFor();
+  await page.getByRole('tabpanel').getByRole('link', { name: /Primeiro serviço/ }).click();
+  await page.getByText('Parte do épico').waitFor();
+});
+
+test('a interface inicia o épico sem enviar código', async (t) => {
+  const browser = await launchBrowser();
+  if (!browser) return t.skip('sem Chromium');
+  t.after(() => browser.close());
+  let home;
+  const base = await fixture(t, { capture: (path) => { home = path; } });
+  writeFileSync(join(home, 'repo', '.ag', 'project.yaml'), 'tasks_store: external\nbase: main\nmode: local\n');
+  const dir = join(home, '.agent-setup', 'tasks', 'demo'); mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'T-003.md'), '# T-003 — Migração\n\nStatus: pronta\nTamanho: G\nRepos: app\n');
+  const page = await browser.newPage();
+  await page.route(/cdnjs\.cloudflare\.com/, (route) => route.abort());
+  await page.goto(base);
+  await page.getByRole('link', { name: /Migração/ }).click();
+  await page.getByRole('button', { name: 'Iniciar épico', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Iniciar épico' });
+  await dialog.getByRole('button', { name: 'Enviar' }).click();
+  await dialog.getByRole('status').getByText(/branches do épico prontas/).waitFor();
+  assert.equal(execFileSync('git', ['-C', join(home, 'repo'), 'branch', '--show-current'], { encoding: 'utf8' }).trim(), 'main');
+  assert.equal(execFileSync('git', ['-C', join(home, '.agent-setup', 'worktrees', 'demo', 'T-003', 'app'), 'branch', '--show-current'], { encoding: 'utf8' }).trim(), 'demo/T-003');
+});
+
 test('refresh sem mudança preserva o vídeo aberto', async (t) => {
   const browser = await launchBrowser();
   if (!browser) return t.skip('sem Chromium');

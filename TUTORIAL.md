@@ -34,7 +34,11 @@ O tamanho define a profundidade do ciclo.
 
 - **P (correção)** usa os mesmos comandos com um brief de poucas linhas; o aceite é pela evidência, sem roteiro.
 - **M (task)** segue o ciclo completo.
-- **G (épico)** vira tasks M, com revisão do conjunto no fim. Use `ag run` nas tasks filhas.
+- **G (épico)** reúne objetivo, decisões e pesquisa e vira tasks M. Com tasks no espaço pessoal, rode `ag epic start projeto/T-NNN`: o ag cria uma branch e uma worktree de integração em cada repo indicado no épico. Vincule as filhas com `Épico: T-NNN` e execute-as normalmente; cada merge avança a branch do épico, não a base. Depois que todas concluírem, execute check, review, aceite e merge do próprio épico. Filhas devem pertencer ao mesmo projeto e usar apenas repos declarados pelo épico; épicos entre projetos ou com tasks no repo ainda não são suportados. Uma dependência só é satisfeita por task concluída; use `projeto/T-NNN` entre projetos.
+
+Para tasks independentes, configure `base: develop` ou `base: main` no adaptador de cada repositório. Uma task com vários repos usa a base de cada um; o merge entre repositórios não é uma operação Git atômica. Se um avanço falhar depois de outro, o `ag` preserva as worktrees e informa como retomar.
+
+No modo `pr`, o ag prepara um PR por repositório. Após `ag merge <task> --push`, o status fica `aguardando PR`; depois que todos forem mergeados no GitHub, `ag sync-pr <task>` confirma destinos e commits antes de concluir. Esse modo exige tasks no espaço pessoal e não faz push sem `--push` explícito.
 - **Investigação** (`Tipo: investigação`, para spike ou bug sem causa conhecida): o entregável é a seção `## Relatório` da task (causa, evidência, opções, recomendação), sem código de produção. O check confere o relatório e que nada fora da task mudou; o ciclo termina no seu aceite, e a correção vira uma task nova.
 
 Marque **risco alto** quando a task tocar dinheiro, autenticação, dados de clientes, migração, LGPD ou o assistente de IA.
@@ -84,7 +88,7 @@ O código e as regras do projeto são versionados no próprio repo; tasks extern
 
 ## Instalar numa máquina nova
 
-Clone a ferramenta, rode `./install.sh` e `ag init`, edite `~/.agent-setup/projects.yaml` e rode `ag doctor`. O espaço é um Git local separado por máquina; adicione remote privado apenas se permitido. Para um repo de trabalho, cadastre `adapter: ~/.agent-setup/adapters/trabalho.yaml` e configure nele `tasks_store: external` e `mode: pr`. O código da ferramenta recebe atualizações por `git pull`; rode `ag setup` quando houver novos harnesses ou skills. Para migrar tasks já versionadas, feche as worktrees e rode `ag migrate-tasks <projeto>`.
+Clone a ferramenta, rode `./install.sh`, `ag onboard` e `ag doctor`. O assistente apresenta o projeto, harness e testes antes de gravar; não altera o repositório do projeto. É possível configurar manualmente `~/.agent-setup/projects.yaml` e os adaptadores. Confira e versione as mudanças no espaço pessoal. O espaço é um Git local separado por máquina; adicione remote privado apenas se permitido. Para um repo de trabalho, configure `mode: pr` no adaptador pessoal, respeitando a política da empresa. O código da ferramenta recebe atualizações por `git pull`; rode `ag setup` quando houver novos harnesses ou skills. Para migrar tasks já versionadas, feche as worktrees e rode `ag migrate-tasks <projeto>`.
 
 ## Estudar com o captain
 

@@ -1,0 +1,30 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ROOT, loadProjects } from '../lib/config.mjs';
+import { loadProject } from '../lib/project.mjs';
+import { onboard } from '../lib/onboard.mjs';
+
+test('onboarding previews, configures a personal adapter, and preserves an existing project', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'ag-onboard-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const repo = join(home, 'repo');
+  mkdirSync(repo);
+  execFileSync('git', ['init', '-q', '-b', 'main', repo]);
+  const run = (answers) => onboard({ root: ROOT, home, cwd: repo, ask: async () => answers.shift(), log: () => {} });
+  await run(['', 'demo', 'npm test', 'pr', '', 'n']);
+  assert.equal(existsSync(join(home, '.agent-setup')), false);
+  await run(['', 'demo', 'npm test', 'pr', '', 's']);
+  const projects = loadProjects(ROOT, home);
+  const project = loadProject(projects, 'demo', home);
+  assert.equal(project.config.external, true);
+  assert.equal(project.config.mode, 'pr');
+  assert.equal(project.config.gates[0].run, 'npm test');
+  assert.equal(existsSync(join(repo, '.ag')), false);
+  const before = readFileSync(join(home, '.agent-setup', 'projects.yaml'), 'utf8');
+  await assert.rejects(run(['', 'demo', 'npm test', 'pr', '']), /já existe|já cadastrado/);
+  assert.equal(readFileSync(join(home, '.agent-setup', 'projects.yaml'), 'utf8'), before);
+});
